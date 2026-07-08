@@ -5,7 +5,7 @@ Contains the following functions:
 
 - runmean : Calculate a running mean of any timeseries using a window
     length (winlen).
-- extrapolated_runmean : Extrapolate a running mean at the beginning and end of the 
+- extrapolated_runmean : Extrapolate a running mean at the beginning and end of the
     time series.
 - extrapolated_runmean_anth_arag : Calculate the extrapolated running
     mean of the observed/simulated aragonite saturation state. Calls the functions
@@ -50,20 +50,20 @@ def runmean(array, winlen):
     print('--------------------------------')
     print('Executing AERA on branch AERA_2.0')
     print('--------------------------------')
-    
+
     return np.convolve(array, np.ones((winlen)) / winlen, mode='same')
 
 
 def extrapolated_runmean(array, winlen):
     """
-    Extrapolates a running mean at the beginning and end of the 
-    time series. At the beginning, the window size is simply reduced. 
-    At the end, which is critical for the t_anth estimation at the 
-    stocktake, the running mean is linearly extrapolated. This is 
-    done by calculating the slope over the last 31 (generally winlen) 
-    years and adding a linear spline with this slope to the last 
-    valid running mean value 17 (generally int(winlen / 2) +1) years 
-    before stocktake to obtain the estimates for the last 15 
+    Extrapolates a running mean at the beginning and end of the
+    time series. At the beginning, the window size is simply reduced.
+    At the end, which is critical for the t_anth estimation at the
+    stocktake, the running mean is linearly extrapolated. This is
+    done by calculating the slope over the last 31 (generally winlen)
+    years and adding a linear spline with this slope to the last
+    valid running mean value 17 (generally int(winlen / 2) +1) years
+    before stocktake to obtain the estimates for the last 15
     (generally int(winlen / 2)) years before stocktake.
 
     Args:
@@ -71,11 +71,11 @@ def extrapolated_runmean(array, winlen):
         winlen: window length of running mean
 
     Returns:
-        Extrapolated running mean to handle the beginning and the end 
+        Extrapolated running mean to handle the beginning and the end
         of the timeseries of interest
     """
     array_runmean = runmean(array, winlen)
-    
+
     # Reduce window size down to int(winlen / 2) + 1
     # for the first int(winlen / 2) elements.
     array_runmean[:int(winlen / 2)] = np.array([
@@ -88,7 +88,7 @@ def extrapolated_runmean(array, winlen):
         array_runmean[-int(winlen / 2) - 1]\
         + np.polyfit(np.arange(winlen), array[-winlen:], deg=1)[0]\
         * np.arange(1, int(winlen / 2) + 1)
-    
+
     return array_runmean
 
 
@@ -106,10 +106,10 @@ def extrapolated_runmean_anth_arag(year_x, model_start_year, s_arag, winlen): # 
         winlen: window length of running mean for saturation state fit
 
     Returns:
-        Extrapolated running mean of the simulated aragonite saturation state. 
+        Extrapolated running mean of the simulated aragonite saturation state.
     """
     arag = np.array(s_arag.loc[model_start_year:year_x])
-    
+
     return extrapolated_runmean(arag, winlen)
 
 
@@ -118,25 +118,25 @@ def calculate_relative_target_aragonite(  # ML
     arag_target_abs, s_arag, model_start_year):
     """
     Calculate the relative target for aragonite saturation state.
-    Relative target aragonite, computed based on the method used for 
-    computing the absolute temperature target for target type 2, see 
+    Relative target aragonite, computed based on the method used for
+    computing the absolute temperature target for target type 2, see
     calculate_absolute_target_temperature().
-    We expect a negative relative aragonite target, because aragonite 
+    We expect a negative relative aragonite target, because aragonite
     saturation state is decreasing.
-    
+
     Args:
         arag_target_abs (float): Absolute aragonite saturation state target
             (e.g. 2.75 or 1.0 []).
         s_arag: Simulated aragonite saturation state timeseries.
-        model_start_year (int): Year in which the historical simulation 
+        model_start_year (int): Year in which the historical simulation
         (pre-cursor for the adaptive scenario simulation) was started.
-        
+
     Returns:
         arag_target_rel (float): relative aragonite saturation state target.
     """
-    
+
     arag_target_rel = arag_target_abs - np.nanmean(s_arag.loc[model_start_year:1900].values)
-    
+
     return arag_target_rel
 
 
@@ -155,7 +155,7 @@ def _calculate_previous_emission_slope(year_x, meta_file):
             should be transfered from one run of the AERA algorithm
             to the next.
 
-    Returns: 
+    Returns:
         Emission slope at year X.
     """
     meta_file = Path(meta_file)
@@ -175,27 +175,27 @@ def _calculate_previous_emission_slope(year_x, meta_file):
 def calculate_remaining_emission_budget( # ML
         arag_anth, total_emission, arag_target_abs, year_x,
         model_start_year, arag_abs_ts):
-    
+
     """
     Calculate remaining emission budget.
 
     Args:
-        arag_anth (array-like): Time series of anthropogenic aragonite 
+        arag_anth (array-like): Time series of anthropogenic aragonite
         saturation state (without any natural variablity).
         total_emission (array-like): Time series of total emissions.
         arag_target_abs (float): Absolute target aragonite saturation state.
         year_x (int): Current year in which the emissions for the next
             five years should be calculated.
-        model_start_year (int): Year in which the historical simulation 
+        model_start_year (int): Year in which the historical simulation
             (pre-cursor for the adaptive scenario simulation) was started.
         arag_abs_ts (array-like): Time series of measured/simulated
             aragonite saturation state (including natural variablity).
 
     Returns:
-        reb (float): Remaining emission budget until the acidification target 
+        reb (float): Remaining emission budget until the acidification target
             is reached in Pg C.
     """
-    
+
     # Substract the reference period aragonite (1850-1900)
     darag_ref_yearx = (
         arag_anth.loc[year_x]) - arag_abs_ts.loc[model_start_year:1900].mean()
@@ -208,14 +208,15 @@ def calculate_remaining_emission_budget( # ML
     # Multiply TCRE with remaing allowable warming
     reb = (arag_target_abs - arag_anth.loc[year_x]) * slope
     print('REB: ', reb)
-    
+
     return reb
 
 
 
 def get_adaptive_emissions( # ML
         arag_target_abs, year_x,
-        model_start_year, df, meta_file, costum_anth_arag_func=None):
+        model_start_year, df, meta_file, costum_anth_arag_func=None,
+        ocean_land_sink: float | None = None):
     """
     Calculate "optimal" near-future CO2 emissions.
 
@@ -248,7 +249,7 @@ def get_adaptive_emissions( # ML
 
     Returns:
         s_ff_emission (pd.Series): Annual globally integrated fossil fuel
-            CO2 emission time series (in Pg C / yr).            
+            CO2 emission time series (in Pg C / yr).
     """
 
     # Some CMIP5 models start later than 1850. The earliest start year
@@ -283,8 +284,8 @@ def get_adaptive_emissions( # ML
             year_x, model_start_year, df['OmegaA'],
         )
 
-    # Extract again the aragonite saturation state time series until 
-    # the time of the stocktake, simulated/measured anthropogenic aragonite 
+    # Extract again the aragonite saturation state time series until
+    # the time of the stocktake, simulated/measured anthropogenic aragonite
     # saturation state will be needed later
     s_arag_abs = df['OmegaA'].loc[model_start_year:year_x].copy()
 
@@ -292,6 +293,9 @@ def get_adaptive_emissions( # ML
     reb = calculate_remaining_emission_budget(
         s_arag_anth, s_emission_of_interest, arag_target_abs, year_x,
         model_start_year, s_arag_abs)
+
+    if ocean_land_sink is not None:
+        reb += ocean_land_sink
 
     # Read in slope at Year_X as estimated at previous stocktake
     previous_slope = _calculate_previous_emission_slope(year_x, meta_file)
@@ -304,11 +308,11 @@ def get_adaptive_emissions( # ML
 
     # Calculate the future emission curves
     # get_cheapest_curve actually does not need the argument 'arag_target_rel'
-    ec = emission_curve.EmissionCurve.get_cheapest_curve( 
+    ec = emission_curve.EmissionCurve.get_cheapest_curve(
         s_emission_of_interest, year_x, reb, slope_tm1, previous_slope)
 
     # Add 5 (arbitrary number) years to extend the emission curve further in
-    # case of extrapolation problems if models need emissions from the year 
+    # case of extrapolation problems if models need emissions from the year
     # ahead to calculate monthly emissions in the 2nd half of the year
     additional_years = 5
     t = np.arange(1, ec.target_year_rel + additional_years + 2)
@@ -316,17 +320,17 @@ def get_adaptive_emissions( # ML
     year2 = int(year1 + ec.target_year_rel) + additional_years       # 5 year after the target has been reached
     s_emission_of_interest.loc[year1:year2] = ec.get_values(t=t)
     # We discard non-CO2 for the reasons stated above
-    print('CO2 emissions [Pg C] (fossil-fuel CO2 + land use) ' 
+    print('CO2 emissions [Pg C] (fossil-fuel CO2 + land use) '
           'over next years:')
     print(s_emission_of_interest.loc[year1:year2-5])
 
     # Calculate fossil fuel emissions as the difference between
     # estimated emissions of interest and prescribed land use emissions
-    # We only need to subtract LUC emissions in the case of OA, non-CO2 
+    # We only need to subtract LUC emissions in the case of OA, non-CO2
     # emissions are not considered into 's_emission_of_interest'
     s_ff_emission = (s_emission_of_interest - df['lu_emission']) # ML
     s_ff_emission.name = 'ff_emission'
-    
+
     # Store data to metafile for debug and post-analysis
     io.store_metadata(
         meta_file, arag_target_rel, arag_target_abs, year_x,
