@@ -217,13 +217,16 @@ class LandSink(CO2SinkTerms):
         seconds_per_month = flux.time.dt.days_in_month * 24 * 3600
         return flux * area * seconds_per_month
 
-def calculate_total_sink(work_dir: str, current_year: int) -> tuple[float, float, float]:
+def calculate_total_sink(work_dir: str, current_year: int, function: str = 'mean',
+                         period: int = 5) -> tuple[float, float, float]:
     """
     Calculate total CO2 sink from ocean and land components based on the last 5 years of data.
 
     Args:
         work_dir: Directory containing model output data
         current_year: The year for which to calculate the sink
+        function: 'mean' or 'sum' to determine how to aggregate over time
+        period: Number of years to consider for the sink calculation (default is 5)
 
     Returns:
         A tuple containing:
@@ -239,7 +242,8 @@ def calculate_total_sink(work_dir: str, current_year: int) -> tuple[float, float
     """
 
     # get the past 5 years of data for the sink calculation
-    years = np.arange(current_year-5, current_year).tolist()
+    period = 0 if period < 1 else period
+    years = np.arange(current_year - period, current_year).tolist()
 
     # Ocean configuration
     ocean_config = FluxConfig(
@@ -259,7 +263,7 @@ def calculate_total_sink(work_dir: str, current_year: int) -> tuple[float, float
         latitude_var="yt_ocean",
         longitude_var="xt_ocean",
         time_var="time",
-        function="mean"
+        function=function
     )
 
     # Land configuration with custom formula
@@ -293,7 +297,7 @@ def calculate_total_sink(work_dir: str, current_year: int) -> tuple[float, float
         flux_formula=land_flux_formula,
         latitude_var="lat",
         longitude_var="lon",
-        function="mean",
+        function=function,
         mask_file_pattern="atmos_month"
     )
 
