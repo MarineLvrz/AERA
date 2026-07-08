@@ -216,7 +216,7 @@ def calculate_remaining_emission_budget( # ML
 def get_adaptive_emissions( # ML
         arag_target_abs, year_x,
         model_start_year, df, meta_file, costum_anth_arag_func=None,
-        ocean_land_sink: float | None = None):
+        ocean_land_sink: dict[int, float] | None = None):
     """
     Calculate "optimal" near-future CO2 emissions.
 
@@ -246,6 +246,13 @@ def get_adaptive_emissions( # ML
         meta_file (str or pathlib.Path): File for temporary data which
             should be transfered from one run of the AERA algorithm
             to the next.
+        costum_anth_arag_func (Callable, optional): Custom function to calculate
+            the anthropogenic aragonite saturation state. If None, the default
+            extrapolated running mean is used. The function should have the signature:
+            costum_anth_arag_func(year_x: int, model_start_year: int, s_arag: pd.Series) -> pd.Series
+        ocean_land_sink (dict[int, float] | None, optional): Dictionary containing the number years
+            over which the sink is applied as keys and the corresponding sink values (in Pg C) as
+            values. If None, no sink is applied. Default is None.
 
     Returns:
         s_ff_emission (pd.Series): Annual globally integrated fossil fuel
@@ -294,9 +301,6 @@ def get_adaptive_emissions( # ML
         s_arag_anth, s_emission_of_interest, arag_target_abs, year_x,
         model_start_year, s_arag_abs)
 
-    if ocean_land_sink is not None:
-        reb += ocean_land_sink
-
     # Read in slope at Year_X as estimated at previous stocktake
     previous_slope = _calculate_previous_emission_slope(year_x, meta_file)
     if previous_slope is not None:
@@ -330,6 +334,14 @@ def get_adaptive_emissions( # ML
     # emissions are not considered into 's_emission_of_interest'
     s_ff_emission = (s_emission_of_interest - df['lu_emission']) # ML
     s_ff_emission.name = 'ff_emission'
+
+    # add sink to ff_emission only for the if provided
+    if ocean_land_sink is not None:
+        for n_years, total_sink in ocean_land_sink.items():
+            annual_sink = total_sink / n_years
+            for year_offset in range(n_years):
+                s_ff_emission.loc[year1 + year_offset] += annual_sink
+            print(f'[DEBUG] Applied ocean and land sink of {total_sink} Pg C over {n_years} years')
 
     # Store data to metafile for debug and post-analysis
     io.store_metadata(
