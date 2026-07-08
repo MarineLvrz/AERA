@@ -346,6 +346,6 @@ def get_adaptive_emissions( # ML
     # Store data to metafile for debug and post-analysis
     io.store_metadata(
         meta_file, arag_target_rel, arag_target_abs, year_x,
-        model_start_year, s_arag_anth, s_emission_of_interest, s_ff_emission, ec)
+        s_arag_anth, s_emission_of_interest, s_ff_emission, ec)
 
     return s_ff_emission.loc[year1:year2]

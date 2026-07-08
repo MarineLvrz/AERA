@@ -1,25 +1,37 @@
 """Definition of meta data storage functions."""
 
-import copy
-import dataclasses
-import itertools
 from pathlib import Path
 
-import numpy as np
-from scipy.optimize import curve_fit
 import pandas as pd
 import xarray as xr
 
+from aera.emission_curve import EmissionCurve
 
-def store_metadata(
-        meta_file, arag_target_rel, arag_target_abs, year_x, model_start_year,
-        s_arag_anth, s_total_emission, s_ff_emission, emission_curve):
+def store_metadata(meta_file: str | Path, arag_target_rel: float, arag_target_abs: float,
+                   year_x: int, s_arag_anth: pd.Series,
+                   s_total_emission: pd.Series, s_ff_emission: pd.Series,
+                   emission_curve: EmissionCurve) -> None:
+    """Store metadata from emission calculations to files.
+
+    Args:
+        meta_file: Path to the metadata netCDF file
+        arag_target_rel: Relative aragonite saturation state target
+        arag_target_abs: Absolute aragonite saturation state target
+        year_x: Year of the stocktake
+        s_arag_anth: Anthropogenic aragonite saturation state time series
+        s_total_emission: Total emission time series
+        s_ff_emission: Fossil fuel emission time series
+        emission_curve: Emission curve object with calculated parameters
+
+    Returns:
+        None
+    """
+
     meta_file = Path(meta_file)
     timeseries_csv = Path(str(meta_file) + '.timeseries.csv')
     scalar_csv = Path(str(meta_file) + '.scalar.csv')
 
-    timeseries_columns = [
-        'total_emission', 'ff_emission', 'arag_anth', 'arag_anth_rel']
+    timeseries_columns = ['total_emission', 'ff_emission', 'arag_anth', 'arag_anth_rel']
     scalar_columns = [
         'arag_target_abs', 'total_emission_budget', 'ff_emission_budget',
         'reb', 'ec_cost', 'ec_reb_diff', 'ec_overshoot_integral', 'ec_slope_t1',
@@ -31,14 +43,16 @@ def store_metadata(
         df_timeseries = pd.read_csv(timeseries_csv, index_col=[0, 1], header=0)
     except FileNotFoundError:
         df_timeseries = pd.DataFrame(
-            columns=timeseries_columns+['year_stocktake', 'year'])
+            columns=timeseries_columns+['year_stocktake', 'year']
+            )
         df_timeseries = df_timeseries.set_index(['year_stocktake', 'year'])
 
     try:
         df_scalar = pd.read_csv(scalar_csv, index_col=0, header=0)
     except FileNotFoundError:
         df_scalar = pd.DataFrame(
-            columns=scalar_columns+['year_stocktake'])
+            columns=scalar_columns+['year_stocktake']
+            )
         df_scalar = df_scalar.set_index(['year_stocktake'])
 
     df_scalar.loc[year_x, 'arag_target_abs'] = arag_target_abs
