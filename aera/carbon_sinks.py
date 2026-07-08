@@ -6,12 +6,13 @@ Author: Urs Hofmann Elizondo, urs.hofmannelizondo@unibe.ch
 Date: 08 July 2026
 """
 
-import numpy as np
-import xarray as xr
-from xarray.coding.times import CFDatetimeCoder
 from abc import ABC, abstractmethod
 from typing import Callable, Optional
 from dataclasses import dataclass
+
+import numpy as np
+import xarray as xr
+from xarray.coding.times import CFDatetimeCoder
 
 @dataclass
 class FluxConfig:
@@ -46,7 +47,7 @@ class CO2SinkTerms(ABC):
         self.time_var = time_var
 
         assert function.lower() in ("mean", "sum"), "Function must be eihter mean or sum"
-        self.mean = (function.lower() == "mean")
+        self.mean = function.lower() == "mean"
 
     @abstractmethod
     def compute_flux_field(self, ds_data: xr.Dataset, area: xr.DataArray) -> xr.DataArray:
@@ -64,7 +65,6 @@ class CO2SinkTerms(ABC):
         Returns:
             DataArray with flux in kg C per grid cell per time step
         """
-        pass
 
     def _load_data(self) -> xr.Dataset:
         """Generic data loading"""
@@ -238,7 +238,8 @@ def calculate_total_sink(work_dir: str, current_year: int, function: str = 'mean
         This function assumes that the model output files are named according to the pattern:
         - Ocean: "ocean_topaz_fluxes_{year}.nc"
         - Land: "land_month_{year}.nc"
-        For other models, the file patterns and variable names may need to be adjusted in the respective configuration.
+        For other models, the file patterns and variable names may need to be adjusted in the
+        respective configuration.
     """
 
     # get the past 5 years of data for the sink calculation
