@@ -40,7 +40,7 @@ def store_metadata(meta_file: str | Path, arag_target_rel: float, arag_target_ab
         ]
 
     try:
-        df_timeseries = pd.read_csv(timeseries_csv, index_col=[0, 1], header=0)
+        df_timeseries = pd.read_csv(timeseries_csv, index_col=[0, 1], header=0, float_precision='round_trip')
     except FileNotFoundError:
         df_timeseries = pd.DataFrame(
             columns=timeseries_columns+['year_stocktake', 'year']
@@ -48,7 +48,7 @@ def store_metadata(meta_file: str | Path, arag_target_rel: float, arag_target_ab
         df_timeseries = df_timeseries.set_index(['year_stocktake', 'year'])
 
     try:
-        df_scalar = pd.read_csv(scalar_csv, index_col=0, header=0)
+        df_scalar = pd.read_csv(scalar_csv, index_col=0, header=0, float_precision='round_trip')
     except FileNotFoundError:
         df_scalar = pd.DataFrame(
             columns=scalar_columns+['year_stocktake']
@@ -71,7 +71,7 @@ def store_metadata(meta_file: str | Path, arag_target_rel: float, arag_target_ab
         if col in ['ec_a', 'ec_b', 'ec_c', 'ec_d']:
             continue
         df_scalar[col] = df_scalar[col].map(lambda x: '%.3f' % x)
-    df_scalar.to_csv(scalar_csv)
+    df_scalar.to_csv(scalar_csv, float_format='%.17g')
 
     for year in s_ff_emission.loc[:target_year_abs].index.values:
         df_timeseries.loc[
@@ -85,7 +85,7 @@ def store_metadata(meta_file: str | Path, arag_target_rel: float, arag_target_ab
         df_timeseries.loc[
             (year_x, year), 'arag_anth_rel'] = (
                   s_arag_anth.loc[year] - arag_target_abs + arag_target_rel)
-    df_timeseries.to_csv(timeseries_csv)
+    df_timeseries.to_csv(timeseries_csv, float_format='%.17g')
 
     ds_timeseries = df_timeseries.to_xarray()
     ds_scalar = df_scalar.to_xarray()

@@ -45,6 +45,7 @@ def validate_df(df, year_x, model_start_year): # ML
         'ff_emission': np.arange(model_start_year, year_x+1),
         'lu_emission': np.arange(model_start_year, MAX_YEAR+1),
         'non_co2_emission': np.arange(model_start_year, MAX_YEAR+1),
+        'atmc_content': np.arange(model_start_year, MAX_YEAR+1),
         }
     for col_name, years in col_years_dict.items():
         col = df[col_name].dropna()
@@ -110,12 +111,15 @@ def get_base_df(
     non_co2_emission_file = data_dir / 'nonco2_emis_ssp126_v3.dat'
     lu_emission_file = data_dir / 'lu_emis_ssp126_bern3d_adj_GCB2020_v1.dat'
     ff_emission_file = data_dir / 'co2_ff_GCP_plus_NDC_v1.dat' # ML
+    atmos_c_content_file = data_dir / 'atmos_C_content_202600708.dat' # UHE: Derived atmospheric C content in PgC from historical ensemble members (1861-2025)
     #ff_emission_file = data_dir / 'co2_ff_GCP_updated_v1.dat' # ML, most up to date ff emissions
 
     print(f'Use the following non-CO2 emission file: {non_co2_emission_file}')
     print(f'Use the following land use emission file: {lu_emission_file}')
     print(f'Use the following historical fossil fuel CO2 emission '
           f'file: {ff_emission_file}')
+    print(f'Use the following historical atmospheric carbon content '
+          f'file: {atmos_c_content_file}')
 
     df_list = []
     
@@ -131,6 +135,10 @@ def get_base_df(
     df_lu_emission = _load_dat_df(
         lu_emission_file, ['lu_emission'], delim_whitespace=True)
     df_list.append(df_lu_emission)
+    
+    df_c_content = _load_dat_df(
+        atmos_c_content_file, ['atmc_content'], delim_whitespace=True)
+    df_list.append(df_c_content)
 
     df = pd.concat(df_list, axis=1)
 
@@ -142,6 +150,6 @@ def get_base_df(
     df.index.name = 'year'
     # Reorder columns
     df = df[['non_co2_emission', 'lu_emission', 
-             'ff_emission', 'OmegaA']] # ML
+             'ff_emission', 'atmc_content', 'OmegaA']] # ML
 
     return df.loc[MIN_YEAR:2499]

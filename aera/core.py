@@ -160,11 +160,17 @@ def _calculate_previous_emission_slope(year_x: int, meta_file: str | Path) -> fl
     if not meta_file.exists():
         return None
     ds = xr.open_dataset(meta_file)
+
+    # check if year_stocktake = year_x - 5 exists in the dataset
+    if year_x - 5 not in ds.year_stocktake.values:
+        print(f" year_stocktake = {year_x - 5} not found in the dataset. Cannot calculate previous emission slope.")
+        return None
     try:
         a = ds.ec_a.sel(year_stocktake=year_x-5)
         b = ds.ec_b.sel(year_stocktake=year_x-5)
         c = ds.ec_c.sel(year_stocktake=year_x-5)
     except KeyError:
+        print(f"Emission curve parameters not found for year_stocktake = {year_x - 5}. Cannot calculate previous emission slope.")
         return None
     t = 5
     return 3 * a * t**2 + 2 * b * t + c
@@ -266,8 +272,9 @@ def get_adaptive_emissions( # ML
     # We discard non-co2, because in the case of aragonite saturation
     # state, we want only ff + LUC in the computation of the TCRE.
     # Non-CO2 do not impact ocean acidification.
-    emission_of_interest_cols = ['ff_emission', 'lu_emission'] # ML
-    s_emission_of_interest = df[emission_of_interest_cols].sum(skipna=True, axis=1)
+    #emission_of_interest_cols = ['ff_emission', 'lu_emission'] # ML
+    emission_of_interest_cols = ['atmc_content'] # UHE
+    s_emission_of_interest = df[emission_of_interest_cols]#.sum(skipna=True, axis=1)
 
     # Define window length for extrapolated running mean
     winlen = 31
@@ -301,7 +308,7 @@ def get_adaptive_emissions( # ML
 
     # Read in slope at Year_X as estimated at previous stocktake
     previous_slope = _calculate_previous_emission_slope(year_x, meta_file)
-    if previous_slope is not None:
+    if previous_slope:
         previous_slope = float(previous_slope)
 
     # Calculate the slope of the emissions curve at year X-1
