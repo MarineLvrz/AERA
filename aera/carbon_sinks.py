@@ -35,7 +35,8 @@ class CO2SinkTerms(ABC):
     def __init__(self, work_dir: str, years: list[int],
                  data_file_pattern: str, config: FluxConfig,
                  latitude_var: str = "lat", longitude_var: str = "lon",
-                 time_var: str = "time", function: str = "mean") -> None:
+                 time_var: str = "time", function: str = "mean",
+                 file_layout: str = "year") -> None:
 
         self.work_dir = work_dir
         self.years = years if isinstance(years, list) else [years]
@@ -48,6 +49,37 @@ class CO2SinkTerms(ABC):
 
         assert function.lower() in ("mean", "sum"), "Function must be eihter mean or sum"
         self.mean = function.lower() == "mean"
+
+        assert file_layout.lower() in ("component", "year"), (
+            "file_layout must be either 'component' or 'year'")
+        self.file_layout = file_layout.lower()
+
+    def _build_path(self, subdir: str, name: str, year: int) -> str:
+        """
+        Build the path of a model output file.
+
+        Two directory layouts are supported: # UHE
+
+        - "year" (default): the layout of a running simulation, where all
+          files of one simulated year live together in a directory named
+          after that year,
+              {work_dir}/{year}/{name}.nc
+        - "component": the archived layout, where files are grouped by
+          model component and carry the year in their name,
+              {work_dir}/{subdir}/{name}_{year}.nc
+
+        Args:
+            subdir: Component directory, only used by the "component"
+                layout.
+            name: File name without the year and the extension.
+            year: Simulated year.
+
+        Returns:
+            Path of the file as a string.
+        """
+        if self.file_layout == "year":
+            return f"{self.work_dir}/{year}/{name}.nc"
+        return f"{self.work_dir}/{subdir}/{name}_{year}.nc"
 
     @abstractmethod
     def compute_flux_field(self, ds_data: xr.Dataset, area: xr.DataArray) -> xr.DataArray:
@@ -69,7 +101,8 @@ class CO2SinkTerms(ABC):
     def _load_data(self) -> xr.Dataset:
         """Generic data loading"""
         data_files = [
-            f"{self.work_dir}/{self.config.component_dir}/{self.data_file_pattern}_{year}.nc"
+            self._build_path(
+                self.config.component_dir, self.data_file_pattern, year)
             for year in self.years
         ]
         return xr.open_mfdataset(
@@ -81,7 +114,8 @@ class CO2SinkTerms(ABC):
     def _load_area(self) -> xr.DataArray:
         """Generic area loading"""
         area_files = [
-            f"{self.work_dir}/{self.config.area_dir}/{self.config.area_file}_{year}.nc"
+            self._build_path(
+                self.config.area_dir, self.config.area_file, year)
             for year in self.years
         ]
         ds_area = xr.open_mfdataset(
@@ -196,7 +230,8 @@ class LandSink(CO2SinkTerms):
 
         # Apply masks if config specifies them
         if self.config.mask_vars:
-            mask_file = f"{self.work_dir}/{self.mask_file_dir}/{self.mask_file_pattern}_{self.years[0]}.nc"
+            mask_file = self._build_path(
+                self.mask_file_dir, self.mask_file_pattern, self.years[0])
             ds_mask = xr.open_dataset(
                 mask_file,
                 decode_times=CFDatetimeCoder(use_cftime=True),
@@ -218,7 +253,8 @@ class LandSink(CO2SinkTerms):
         return flux * area * seconds_per_month
 
 def calculate_total_sink(work_dir: str, current_year: int, function: str = 'mean',
-                         period: int = 5) -> tuple[float, float, float]:
+                         period: int = 5,
+                         file_layout: str = 'year') -> tuple[float, float, float]:
     """
     Calculate total CO2 sink from ocean and land components based on the last 5 years of data.
 
@@ -227,6 +263,11 @@ def calculate_total_sink(work_dir: str, current_year: int, function: str = 'mean
         current_year: The year for which to calculate the sink
         function: 'mean' or 'sum' to determine how to aggregate over time
         period: Number of years to consider for the sink calculation (default is 5)
+        file_layout: Directory layout of the model output, either 'year'
+            (a running simulation, {work_dir}/{year}/ocean_topaz_fluxes.nc)
+            or 'component' (the archived layout,
+            {work_dir}/ocean_topaz/ocean_topaz_fluxes_{year}.nc).
+            Default is 'year'. # UHE
 
     Returns:
         A tuple containing:
@@ -236,10 +277,11 @@ def calculate_total_sink(work_dir: str, current_year: int, function: str = 'mean
 
     Note:
         This function assumes that the model output files are named according to the pattern:
-        - Ocean: "ocean_topaz_fluxes_{year}.nc"
-        - Land: "land_month_{year}.nc"
-        For other models, the file patterns and variable names may need to be adjusted in the
-        respective configuration.
+        - Ocean: "ocean_topaz_fluxes.nc"
+        - Land: "land_month.nc"
+        (with the year appended to the name instead when file_layout is
+        'component'). For other models, the file patterns and variable
+        names may need to be adjusted in the respective configuration.
     """
 
     # get the past 5 years of data for the sink calculation
@@ -264,7 +306,8 @@ def calculate_total_sink(work_dir: str, current_year: int, function: str = 'mean
         latitude_var="yt_ocean",
         longitude_var="xt_ocean",
         time_var="time",
-        function=function
+        function=function,
+        file_layout=file_layout
     )
 
     # Land configuration with custom formula
@@ -299,7 +342,8 @@ def calculate_total_sink(work_dir: str, current_year: int, function: str = 'mean
         latitude_var="lat",
         longitude_var="lon",
         function=function,
-        mask_file_pattern="atmos_month"
+        mask_file_pattern="atmos_month",
+        file_layout=file_layout
     )
 
     ocean_sink = ocean_term.compute_component_term()

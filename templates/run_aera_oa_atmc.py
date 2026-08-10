@@ -143,25 +143,32 @@ def collect_atmc_timeseries(): # ATMC
     Returns a dict {year: atmospheric carbon content in Pg C}, empty if
     the simulation has not produced any atmos_scalar file yet.
     '''
-    atmos_dir = SCRATCH_SIMULATION_DIR / 'atmos'
-    files = sorted(atmos_dir.glob('atmos_scalar_*.nc'))
+    # In a running simulation all output files of one simulated year live
+    # together in a directory named after that year, so the file is
+    #     {work_dir}/{year}/atmos_scalar.nc
+    # rather than {work_dir}/atmos/atmos_scalar_{year}.nc.
     files = [
-        f for f in files
-        if 2026 <= int(f.stem.split('_')[-1]) <= YEAR_X]
+        (year, SCRATCH_SIMULATION_DIR / str(year) / 'atmos_scalar.nc')
+        for year in range(2026, YEAR_X + 1)]
+    files = [(year, f) for year, f in files if f.exists()]
     if not files:
         print(
-            atmos_dir, 'contains no atmos_scalar file for 2026 onwards. '
-            'Only the prefilled historical atmospheric carbon content is '
-            'available.')
+            SCRATCH_SIMULATION_DIR, 'contains no {year}/atmos_scalar.nc '
+            'for 2026 onwards. Only the prefilled historical atmospheric '
+            'carbon content is available.')
         return {}
-    ds = xr.open_mfdataset(
-        files, decode_times=CFDatetimeCoder(use_cftime=True),
-        decode_timedelta=False)
-    da = (ds.rrvco2.resample(time='YS').mean() * PPM_TO_PGC)
-    years = da['time'].dt.year.values
-    return dict(zip(
-        [int(y) for y in years],
-        np.asarray(da.values).flatten().tolist()))
+    atmc = {}
+    for year, f in files:
+        ds = xr.open_dataset(
+            f, decode_times=CFDatetimeCoder(use_cftime=True),
+            decode_timedelta=False)
+        # atmos_scalar holds monthly values of one year: take the annual
+        # mean, and drop the length-1 scalar_axis dimension.
+        atmc[year] = float(
+            np.asarray(ds.rrvco2.mean(dim='time').values).flatten()[0]
+            * PPM_TO_PGC)
+        ds.close()
+    return atmc
 
 
 # Get base dataframe
@@ -206,20 +213,26 @@ df.loc[df_non_co2_emis.year.min():df_non_co2_emis.year.max(), 'non_co2_emission'
 # Pg C / yr. They convert the atmospheric carbon growth rate that the AERA
 # calculates back into CO2 emissions.
 #
+# With file_layout='year' (the layout of a running simulation, where all
+# output of one simulated year sits in a directory named after that year)
 # calculate_total_sink reads
-#     {work_dir}/ocean_topaz/ocean_topaz_fluxes_{year}.nc
-#     {work_dir}/ocean/ocean_month_{year}.nc        (area)
-#     {work_dir}/land/land_month_{year}.nc          (data and area)
-#     {work_dir}/atmos/atmos_month_{year}.nc        (masks)
-# for the years YEAR_X-5 .. YEAR_X-1. At the very first stocktake those
-# files may not be present in the simulation directory yet, because the
-# historical and pre-adaptive periods were run elsewhere. In that case we
-# fall back on the carbon budget itself: whatever was emitted but did not
-# stay in the atmosphere went into the land and the ocean.
+#     {work_dir}/{year}/ocean_topaz_fluxes.nc
+#     {work_dir}/{year}/ocean_month.nc        (ocean area)
+#     {work_dir}/{year}/land_month.nc         (land data and area)
+#     {work_dir}/{year}/atmos_month.nc        (land masks)
+# for the years YEAR_X-5 .. YEAR_X-1. Pass file_layout='component' instead
+# when working on archived output, where the files are grouped by
+# component and carry the year in their name.
+#
+# At the very first stocktake those files may not be present in the
+# simulation directory yet, because the historical and pre-adaptive
+# periods were run elsewhere. In that case we fall back on the carbon
+# budget itself: whatever was emitted but did not stay in the atmosphere
+# went into the land and the ocean.
 try:
     total_sink, ocean_sink, land_sink = calculate_total_sink(
         str(SCRATCH_SIMULATION_DIR), current_year=YEAR_X, function='mean',
-        period=STOCKTAKE_INTERVAL)
+        period=STOCKTAKE_INTERVAL, file_layout='year')
 except (FileNotFoundError, OSError) as err:
     print('Could not diagnose the sinks from the model output:', err)
     print('Falling back on the residual of the carbon budget.')
