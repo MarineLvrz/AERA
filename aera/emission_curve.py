@@ -293,8 +293,16 @@ class EmissionCurve:
 
         if previous_slope is None:
             # If no previous stocktake exist that used the AERA, use
-            # the slope at year X
-            c0 = s_total_emission.diff().loc[year_x]
+            # the slope at year X, which is what slope_tm1 holds.
+            # This used to read s_total_emission.diff().loc[year_x]. For an
+            # emission timeseries the two are identical, because slope_tm1
+            # was defined as E(year_x) - E(year_x-1). They are not identical
+            # when the curve is fitted on the atmospheric carbon growth
+            # rate: that series is the difference of a running mean whose
+            # tail extrapolated_runmean replaces by a straight line, so its
+            # own difference is exactly zero and would leave the search grid
+            # centred on an arbitrary value. # UHE
+            c0 = slope_tm1
 
         # d is the present day emissions
         d = s_total_emission.loc[year_x]
