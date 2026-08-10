@@ -14,9 +14,9 @@ Contains the following functions:
     for aragonite saturation state [-].
 - _calculate_previous_emission_slope : Calculate the slope at year X by using the emission
     curve from the previous stocktake.
-- calculate_remaining_emission_budget : Calculate the remaining
-    emission budget (REB). The REB is the amount of CO2-fe emission that
-    are still allowed to be emitted in the future.
+- calculate_remaining_atmc_budget : Calculate the remaining atmospheric
+    carbon budget. This is the amount of carbon that may still accumulate
+    in the atmosphere before the acidification target is reached.
 - get_adaptive_emissions : MAIN FUNCTION. Calculate "optimal"
     near-future CO2 emissions.
 """
@@ -33,6 +33,15 @@ import xarray as xr
 from aera import utils
 from aera import io
 from aera import emission_curve
+
+
+# Window length over which the recent trend of the atmospheric carbon growth
+# rate is fitted. The long (31 year) window used for the anthropogenic signal
+# cannot be used there, see get_adaptive_emissions. Half of that window is
+# used instead: the growth rate is noisy enough (it ranges from 2.5 to 8.7
+# Pg C / yr over the last decade alone) that a shorter window makes the
+# emission curve chase interannual variability.
+WINLEN_GROWTH = 15 # UHE
 
 
 def runmean(array: npt.NDArray, winlen: int) -> npt.NDArray:
@@ -176,17 +185,29 @@ def _calculate_previous_emission_slope(year_x: int, meta_file: str | Path) -> fl
     return 3 * a * t**2 + 2 * b * t + c
 
 
-def calculate_remaining_emission_budget( # ML
-        arag_anth: pd.Series, total_emission: pd.Series, arag_target_abs: float, year_x: int,
-        model_start_year: int, arag_abs_ts) -> float:
+def calculate_remaining_atmc_budget( # UHE
+        arag_anth: pd.Series, atmc_anth: pd.Series, arag_target_abs: float,
+        year_x: int, model_start_year: int, arag_abs_ts: pd.Series,
+        atmc_abs_ts: pd.Series) -> tuple[float, float]:
 
     """
-    Calculate remaining emission budget.
+    Calculate the remaining atmospheric carbon budget.
+
+    This replaces the TCRE-based remaining emission budget. Warming is
+    roughly linear in *cumulative emissions*, which is what makes the TCRE
+    work for a temperature target. The surface aragonite saturation state
+    is instead set by the surface ocean DIC, which tracks the *atmospheric
+    carbon content*: what matters for Omega is how much CO2 remains in the
+    atmosphere, not how much was emitted. The cumulative past emissions of
+    the TCRE are therefore replaced by the increase in atmospheric carbon
+    since the reference period, and the resulting budget is an amount of
+    additional atmospheric carbon rather than an amount of emissions.
 
     Args:
         arag_anth (array-like): Time series of anthropogenic aragonite
         saturation state (without any natural variablity).
-        total_emission (array-like): Time series of total emissions.
+        atmc_anth (array-like): Time series of the anthropogenic
+            atmospheric carbon content (without any natural variability).
         arag_target_abs (float): Absolute target aragonite saturation state.
         year_x (int): Current year in which the emissions for the next
             five years should be calculated.
@@ -194,32 +215,44 @@ def calculate_remaining_emission_budget( # ML
             (pre-cursor for the adaptive scenario simulation) was started.
         arag_abs_ts (array-like): Time series of measured/simulated
             aragonite saturation state (including natural variablity).
+        atmc_abs_ts (array-like): Time series of the measured/simulated
+            atmospheric carbon content (including natural variability).
 
     Returns:
-        reb (float): Remaining emission budget until the acidification target
-            is reached in Pg C.
+        reb_atmc (float): Remaining atmospheric carbon budget until the
+            acidification target is reached in Pg C, i.e. how much more
+            carbon may still accumulate in the atmosphere.
+        sensitivity (float): Sensitivity of the aragonite saturation state
+            to atmospheric carbon in Pg C per unit of Omega. Negative,
+            because Omega decreases as atmospheric carbon increases.
     """
 
     # Substract the reference period aragonite (1850-1900)
     darag_ref_yearx = (
         arag_anth.loc[year_x]) - arag_abs_ts.loc[model_start_year:1900].mean()
+    # Substract the reference period atmospheric carbon content (1850-1900)
+    datmc_ref_yearx = (
+        atmc_anth.loc[year_x]) - atmc_abs_ts.loc[model_start_year:1900].mean()
     print('Relative anthropogenic acidification in Year X: ', darag_ref_yearx)
-    print('Cumulative past emissions: ',
-          total_emission.loc[model_start_year:year_x-1].sum())
-    # Calculate TCRE (Cum. Emissions divided by anthropogenic warming)
-    slope = total_emission.loc[model_start_year:year_x -
-                               1].sum() / darag_ref_yearx
-    # Multiply TCRE with remaing allowable warming
-    reb = (arag_target_abs - arag_anth.loc[year_x]) * slope
-    print('REB: ', reb)
+    print('Anthropogenic atmospheric carbon in Year X: ', datmc_ref_yearx)
+    # Sensitivity of Omega to atmospheric carbon (the analogue of the TCRE,
+    # with the cumulative emissions replaced by the atmospheric carbon)
+    sensitivity = datmc_ref_yearx / darag_ref_yearx
+    # Multiply the sensitivity with the remaining allowable acidification
+    reb_atmc = (arag_target_abs - arag_anth.loc[year_x]) * sensitivity
+    print('Sensitivity [Pg C per Omega]: ', sensitivity)
+    print('Remaining atmospheric carbon budget [Pg C]: ', reb_atmc)
+    print('Atmospheric carbon content at which the target is reached '
+          '[Pg C]: ', atmc_anth.loc[year_x] + reb_atmc)
 
-    return reb
+    return reb_atmc, sensitivity
 
 def get_adaptive_emissions( # ML
         arag_target_abs: float, year_x: int,
         model_start_year: int, df: pd.DataFrame, meta_file,
         costum_anth_arag_func: Callable[[int, int, pd.Series], pd.Series] | None = None,
-        ocean_land_sink: dict[int, float] | None = None) -> pd.Series:
+        land_sink: float = 0.0, ocean_sink: float = 0.0,
+        sink_n_years: int = 6) -> pd.Series:
     """
     Calculate "optimal" near-future CO2 emissions.
 
@@ -228,6 +261,27 @@ def get_adaptive_emissions( # ML
     models calculate monthly emission data for the second half of the year
     using already the annual emissions from the following year. Such models
     therefore need at least one year more than these five years.
+
+    The algorithm works in three steps:
+
+    1. The remaining *atmospheric* carbon budget until the acidification
+       target is reached is estimated from the sensitivity of the aragonite
+       saturation state to atmospheric carbon (see
+       calculate_remaining_atmc_budget).
+    2. A smooth cubic is fitted to the *atmospheric carbon growth rate*
+       (in Pg C / yr) such that it integrates to that budget and reaches
+       zero at the target year. A growth rate of zero means the atmospheric
+       carbon content is stable, which is what stabilises Omega.
+    3. The growth rate is converted back into CO2 emissions by adding the
+       land and ocean carbon sinks, which are diagnosed from the model over
+       the years preceding the stocktake.
+
+    Because the sinks are only representative for about as long as they
+    were averaged over, they are added over `sink_n_years` years only. The
+    returned series extends much further (the full length of the fitted
+    curve) but everything beyond `sink_n_years` is diagnostic: it is the
+    atmospheric growth pathway without any sink, not an emission
+    projection, and the series steps down by the total sink at that point.
 
     Args:
         arag_target_abs (float): TeAragonite saturation state target (e.g. 2.75 []).
@@ -246,20 +300,37 @@ def get_adaptive_emissions( # ML
               CO2 emission time series (in Pg C / yr).
             - non_co2_emission: Global annual mean non-CO2 emission (in
               CO2-eq Pg C / yr)
+            - atmc_content: Global atmospheric carbon content diagnosed
+              from the model (in Pg C), from the model start year until
+              the year of the stocktake. # UHE
         meta_file (str or pathlib.Path): File for temporary data which
             should be transfered from one run of the AERA algorithm
-            to the next.
+            to the next. Note that the stored emission curve parameters
+            (ec_a, ec_b, ec_c, ec_d) now describe the atmospheric carbon
+            growth rate rather than the emissions. A meta file written by
+            an older, emission-based version of the AERA must not be
+            reused, as it would silently feed a meaningless previous slope
+            into this stocktake. # UHE
         costum_anth_arag_func (Callable, optional): Custom function to calculate
             the anthropogenic aragonite saturation state. If None, the default
             extrapolated running mean is used. The function should have the signature:
             costum_anth_arag_func(year_x: int, model_start_year: int, s_arag: pd.Series) -> pd.Series
-        ocean_land_sink (dict[int, float] | None, optional): Dictionary containing the number years
-            over which the sink is applied as keys and the corresponding sink values (in Pg C) as
-            values. If None, no sink is applied. Default is None.
+        land_sink (float, optional): Land carbon sink in Pg C / yr,
+            averaged over the years preceding the stocktake (see
+            aera.carbon_sinks.calculate_total_sink). Default is 0. # UHE
+        ocean_sink (float, optional): Ocean carbon sink in Pg C / yr,
+            averaged over the years preceding the stocktake. Default is
+            0. # UHE
+        sink_n_years (int, optional): Number of years after the stocktake
+            over which the sinks are added to the atmospheric carbon
+            growth rate. Should cover the years between two stocktakes
+            plus the one extra year some models need to build their
+            monthly emission file. Default is 6. # UHE
 
     Returns:
         s_ff_emission (pd.Series): Annual globally integrated fossil fuel
-            CO2 emission time series (in Pg C / yr).
+            CO2 emission time series (in Pg C / yr). Only the first
+            `sink_n_years` values are emissions; see the note above.
     """
 
     # Some CMIP5 models start later than 1850. The earliest start year
@@ -270,11 +341,12 @@ def get_adaptive_emissions( # ML
     utils.validate_df(df, year_x, model_start_year)
 
     # We discard non-co2, because in the case of aragonite saturation
-    # state, we want only ff + LUC in the computation of the TCRE.
-    # Non-CO2 do not impact ocean acidification.
-    #emission_of_interest_cols = ['ff_emission', 'lu_emission'] # ML
-    emission_of_interest_cols = ['atmc_content'] # UHE
-    s_emission_of_interest = df[emission_of_interest_cols]#.sum(skipna=True, axis=1)
+    # state, we want only ff + LUC. Non-CO2 do not impact ocean
+    # acidification.
+    emission_of_interest_cols = ['ff_emission', 'lu_emission'] # ML
+    s_emission_of_interest = df[emission_of_interest_cols].sum(skipna=True, axis=1)
+
+    total_sink = land_sink + ocean_sink
 
     # Define window length for extrapolated running mean
     winlen = 31
@@ -301,24 +373,55 @@ def get_adaptive_emissions( # ML
     # saturation state will be needed later
     s_arag_abs = df['OmegaA'].loc[model_start_year:year_x].copy()
 
-    # Calculate remaining emissions budget
-    reb = calculate_remaining_emission_budget(
-        s_arag_anth, s_emission_of_interest, arag_target_abs, year_x,
-        model_start_year, s_arag_abs)
+    # Extract the anthropogenic atmospheric carbon content with the very
+    # same filter that was applied to the aragonite saturation state, so
+    # that both sides of the sensitivity ratio are filtered consistently
+    s_atmc_abs = df['atmc_content'].loc[model_start_year:year_x].copy()
+    s_atmc_anth = s_atmc_abs.copy()
+    s_atmc_anth.loc[:] = extrapolated_runmean(
+        np.array(s_atmc_abs), winlen) # UHE
+
+    # Calculate the remaining atmospheric carbon budget
+    reb, atmc_sensitivity = calculate_remaining_atmc_budget(
+        s_arag_anth, s_atmc_anth, arag_target_abs, year_x,
+        model_start_year, s_arag_abs, s_atmc_abs) # UHE
+
+    # The curve is fitted on the atmospheric carbon growth rate, not on the
+    # emissions: its integral is the remaining atmospheric carbon budget and
+    # it reaches zero when the atmospheric carbon content stabilises. The
+    # series spans the whole dataframe index so that the future years of the
+    # curve can be written into it below. # UHE
+    s_atmc_growth = pd.Series(np.nan, index=df.index, name='atmc_growth')
+    s_atmc_growth.loc[model_start_year:year_x] = s_atmc_anth.diff()
 
     # Read in slope at Year_X as estimated at previous stocktake
     previous_slope = _calculate_previous_emission_slope(year_x, meta_file)
-    if previous_slope:
+    if previous_slope is not None:
         previous_slope = float(previous_slope)
 
-    # Calculate the slope of the emissions curve at year X-1
-    slope_tm1 = s_emission_of_interest.loc[year_x]-s_emission_of_interest.loc[year_x-1]
-    slope_tm1 = float(slope_tm1)
+    # Calculate the slope of the atmospheric growth curve at year X-1.
+    # This cannot be taken from s_atmc_growth: extrapolated_runmean replaces
+    # the last int(winlen/2) values by a linear extrapolation, so the growth
+    # rate is constant there and the slope would be exactly zero at every
+    # stocktake. The cost function's (c - slope_tm1)**2 term would then
+    # become c**2 and penalise any decline of the growth rate.
+    # It cannot be a difference of two short running means of the raw growth
+    # rate either: that is dominated by interannual variability and makes the
+    # emission curve chase noise. We therefore use the trend of the raw
+    # growth rate over the last WINLEN_GROWTH years, estimated the same way
+    # extrapolated_runmean estimates its tail. # UHE
+    s_growth_raw = df['atmc_content'].loc[
+        year_x-WINLEN_GROWTH:year_x].diff().dropna()
+    slope_tm1 = float(np.polyfit(
+        np.arange(len(s_growth_raw)), s_growth_raw.values, deg=1)[0])
 
-    # Calculate the future emission curves
-    # get_cheapest_curve actually does not need the argument 'arag_target_rel'
+    # Calculate the future atmospheric carbon growth curve.
+    # The polynom length rules inside get_cheapest_curve were calibrated on
+    # total emissions, so we hand them the emission equivalent of the growth
+    # rate at year X instead of the growth rate itself. # UHE
     ec = emission_curve.EmissionCurve.get_cheapest_curve(
-        s_emission_of_interest, year_x, reb, slope_tm1, previous_slope)
+        s_atmc_growth, year_x, reb, slope_tm1, previous_slope,
+        d_heuristic=float(s_atmc_growth.loc[year_x]) + total_sink)
 
     # Add 5 (arbitrary number) years to extend the emission curve further in
     # case of extrapolation problems if models need emissions from the year
@@ -329,30 +432,53 @@ def get_adaptive_emissions( # ML
     year1 = int(year_x + 1)
     # 5 year after the target has been reached
     year2 = int(year1 + ec.target_year_rel) + additional_years
-    s_emission_of_interest.loc[year1:year2] = ec.get_values(t=t)
+    s_atmc_growth.loc[year1:year2] = ec.get_values(t=t)
+    print('Atmospheric carbon growth [Pg C / yr] over next years:')
+    print(s_atmc_growth.loc[year1:year2-5])
+
+    # Convert the atmospheric carbon growth rate back into CO2 emissions by
+    # adding the carbon that the land and the ocean take up. The sinks were
+    # averaged over the years before the stocktake and are only meaningful
+    # for a comparable period, so they are applied over the years until the
+    # next stocktake and not over the whole curve. # UHE
+    s_total_emission = s_atmc_growth.copy()
+    # Keep the emissions that were actually used over the historical period,
+    # so that the join at the stocktake stays meaningful in the metadata.
+    s_total_emission.loc[:year_x] = s_emission_of_interest.loc[:year_x]
+    s_total_emission.loc[year1:year1+sink_n_years-1] += total_sink
+
+    # How well the carbon budget closes at the stocktake: the growth rate is
+    # a heavily smoothed (and therefore lagged) trend and the sinks are a
+    # short-term mean, so the implied emissions in year X generally do not
+    # match the emissions the model actually used. # UHE
+    budget_closure_residual = float(
+        s_emission_of_interest.loc[year_x]
+        - (s_atmc_growth.loc[year_x] + total_sink))
+    print(f'Land sink: {land_sink} Pg C / yr, '
+          f'ocean sink: {ocean_sink} Pg C / yr, '
+          f'applied over {sink_n_years} years')
+    print(f'Budget closure residual in Year X [Pg C / yr]: '
+          f'{budget_closure_residual}')
     # We discard non-CO2 for the reasons stated above
     print('CO2 emissions [Pg C] (fossil-fuel CO2 + land use) '
           'over next years:')
-    print(s_emission_of_interest.loc[year1:year2-5])
+    print(s_total_emission.loc[year1:year1+sink_n_years-1])
 
     # Calculate fossil fuel emissions as the difference between
     # estimated emissions of interest and prescribed land use emissions
     # We only need to subtract LUC emissions in the case of OA, non-CO2
-    # emissions are not considered into 's_emission_of_interest'
-    s_ff_emission = s_emission_of_interest - df['lu_emission'] # ML
+    # emissions are not considered into 's_total_emission'
+    s_ff_emission = s_total_emission - df['lu_emission'] # ML
     s_ff_emission.name = 'ff_emission'
-
-    # add sink to ff_emission only for the if provided
-    if ocean_land_sink is not None:
-        for n_years, total_sink in ocean_land_sink.items():
-            annual_sink = total_sink / n_years
-            for year_offset in range(n_years):
-                s_ff_emission.loc[year1 + year_offset] += annual_sink
-            print(f'[DEBUG] Applied ocean and land sink of {total_sink} Pg C over {n_years} years')
 
     # Store data to metafile for debug and post-analysis
     io.store_metadata(
         meta_file, arag_target_rel, arag_target_abs, year_x,
-        s_arag_anth, s_emission_of_interest, s_ff_emission, ec)
+        s_arag_anth, s_total_emission, s_ff_emission, ec,
+        s_atmc_anth=s_atmc_anth, s_atmc_growth=s_atmc_growth,
+        land_sink=land_sink, ocean_sink=ocean_sink,
+        atmc_sensitivity=atmc_sensitivity,
+        atmc_threshold=float(s_atmc_anth.loc[year_x] + reb),
+        budget_closure_residual=budget_closure_residual)
 
     return s_ff_emission.loc[year1:year2]

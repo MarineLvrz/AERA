@@ -45,7 +45,10 @@ def validate_df(df, year_x, model_start_year): # ML
         'ff_emission': np.arange(model_start_year, year_x+1),
         'lu_emission': np.arange(model_start_year, MAX_YEAR+1),
         'non_co2_emission': np.arange(model_start_year, MAX_YEAR+1),
-        'atmc_content': np.arange(model_start_year, MAX_YEAR+1),
+        # The atmospheric carbon content is a diagnosed model output (like
+        # OmegaA), not a prescribed scenario, so it can only be available
+        # up to the year of the stocktake. # UHE
+        'atmc_content': np.arange(model_start_year, year_x+1),
         }
     for col_name, years in col_years_dict.items():
         col = df[col_name].dropna()
@@ -74,8 +77,10 @@ def _load_dat_df(f, column_names, delim_whitespace=False):
     df.columns = column_names
     df.index.name = 'year'
     df.index = [int(x) for x in df.index.values]
+    # The reindex must include the last year of the file, otherwise the
+    # final data point of every input file is silently dropped. # UHE
     df = df.reindex(
-        np.arange(df.index.min(), df.index.max())).interpolate()
+        np.arange(df.index.min(), df.index.max()+1)).interpolate()
     return df
 
 
@@ -95,10 +100,16 @@ def get_base_df(
     `get_adaptive_emissions`:
     - Fill "OmegaA" column with aragonite saturation state
      data from the model.
+    - Fill "atmc_content" column with the atmospheric carbon
+      content diagnosed from the model (in Pg C), from the
+      model start year until the year of the stocktake. The
+      prefilled data is only the pre-AERA historical estimate
+      and must be overwritten with the running model's own
+      values at every stocktake. # UHE
     - Fill "ff_emission" column with CO2 emission data from
       year 2026 on.
     - If model-specific data is available for "lu_emission",
-      and "non_co2_emission" columns, please overwrite the 
+      and "non_co2_emission" columns, please overwrite the
       prefilled 'standard' data
 
     Args:
