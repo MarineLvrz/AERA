@@ -231,7 +231,7 @@ df.loc[df_non_co2_emis.year.min():df_non_co2_emis.year.max(), 'non_co2_emission'
 # went into the land and the ocean.
 try:
     total_sink, ocean_sink, land_sink = calculate_total_sink(
-        str(SCRATCH_SIMULATION_DIR), current_year=YEAR_X, function='mean',
+        str(SCRATCH_SIMULATION_DIR), current_year=YEAR_X+1, function='mean',
         period=STOCKTAKE_INTERVAL, file_layout='year')
 except (FileNotFoundError, OSError) as err:
     print('Could not diagnose the sinks from the model output:', err)
