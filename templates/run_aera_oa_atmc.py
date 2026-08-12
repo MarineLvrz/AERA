@@ -260,6 +260,13 @@ s_emission_future = aera.get_adaptive_emissions(
     land_sink=land_sink,          # ATMC
     ocean_sink=ocean_sink,        # ATMC
     sink_n_years=SINK_N_YEARS,    # ATMC
+    # ATMC: anchor the future pathway on the carbon budget of the stocktake
+    # year, so that it starts from the emissions the model is already
+    # running. Do NOT use 'long' here: it starts the pathway from the
+    # average atmospheric growth of the last 31 years, which lags the model
+    # by about 15 years and makes the emissions oscillate by several
+    # Pg C / yr from one stocktake to the next.
+    d_mode='budget',              # ATMC
     )
 
 print('Calculated the following future emissions:  ')

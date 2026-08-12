@@ -43,6 +43,11 @@ from aera import emission_curve
 # emission curve chase interannual variability.
 WINLEN_GROWTH = 15 # UHE
 
+# Window length of the trailing mean used to estimate the atmospheric carbon
+# growth rate at the stocktake, i.e. the starting point of the future
+# pathway. See the d_mode argument of get_adaptive_emissions.
+WINLEN_D = 5 # UHE
+
 
 def runmean(array: npt.NDArray, winlen: int) -> npt.NDArray:
     """
@@ -252,7 +257,7 @@ def get_adaptive_emissions( # ML
         model_start_year: int, df: pd.DataFrame, meta_file,
         costum_anth_arag_func: Callable[[int, int, pd.Series], pd.Series] | None = None,
         land_sink: float = 0.0, ocean_sink: float = 0.0,
-        sink_n_years: int = 6) -> pd.Series:
+        sink_n_years: int = 6, d_mode: str = 'budget') -> pd.Series:
     """
     Calculate "optimal" near-future CO2 emissions.
 
@@ -326,6 +331,25 @@ def get_adaptive_emissions( # ML
             growth rate. Should cover the years between two stocktakes
             plus the one extra year some models need to build their
             monthly emission file. Default is 6. # UHE
+        d_mode (str, optional): How the atmospheric carbon growth rate at
+            the stocktake, i.e. the point the future pathway starts from,
+            is estimated. # UHE
+
+            - 'budget' (default): from the carbon budget of the stocktake
+              year, (ff + lu)(year_x) minus the sinks. The emissions
+              handed back to the model are the curve plus the sinks, so
+              this makes the pathway continuous across the stocktake and
+              the sinks cancel out of that continuity condition. It also
+              sets the budget closure residual to zero by construction.
+            - 'short': from a trailing WINLEN_D year mean of the observed
+              growth rate. Use this if the prescribed emissions and the
+              simulated atmospheric carbon are not expected to close the
+              budget, at the cost of a step at every stocktake.
+            - 'long': from the same 31 year filter used for the
+              sensitivity. This is the original behaviour and it makes
+              the emission pathway oscillate once the remaining budget
+              gets small, because d then lags the state of the model by
+              about 15 years. Kept for reproducing earlier runs only.
 
     Returns:
         s_ff_emission (pd.Series): Annual globally integrated fossil fuel
@@ -391,8 +415,35 @@ def get_adaptive_emissions( # ML
     # it reaches zero when the atmospheric carbon content stabilises. The
     # series spans the whole dataframe index so that the future years of the
     # curve can be written into it below. # UHE
+    #
+    # The value of this series in year_x becomes d, the point the future
+    # pathway starts from, so it must reflect where the system actually is
+    # now. The 31 year filter used for the sensitivity must NOT be used
+    # here: extrapolated_runmean ends in a straight line whose slope is the
+    # average growth over the last 31 years, so d would keep describing a
+    # state the model left long ago. Because reb reacts to the stocktake
+    # immediately while such a d does not, the algorithm cuts emissions,
+    # does not see the resulting drop in growth, and restores them at the
+    # next stocktake, which makes the emission pathway oscillate. # UHE
+    s_growth_raw = df['atmc_content'].loc[model_start_year:year_x].diff()
     s_atmc_growth = pd.Series(np.nan, index=df.index, name='atmc_growth')
-    s_atmc_growth.loc[model_start_year:year_x] = s_atmc_anth.diff()
+    if d_mode == 'long':
+        s_atmc_growth.loc[model_start_year:year_x] = s_atmc_anth.diff()
+    elif d_mode in ('short', 'budget'):
+        s_atmc_growth.loc[model_start_year:year_x] = (
+            s_growth_raw.rolling(WINLEN_D, min_periods=1).mean())
+    else:
+        raise ValueError(
+            f"d_mode must be 'budget', 'short' or 'long', got {d_mode!r}")
+    if d_mode == 'budget':
+        # Anchor the pathway on the carbon budget of the stocktake year
+        # rather than on the observed growth. Because the emissions handed
+        # back to the model are the curve plus the sink, this makes
+        # E(year_x) = d + total_sink = the emissions the model is already
+        # running, so the pathway is continuous across the stocktake and
+        # the sink cancels out of that continuity condition entirely. # UHE
+        s_atmc_growth.loc[year_x] = (
+            s_emission_of_interest.loc[year_x] - total_sink)
 
     # Read in slope at Year_X as estimated at previous stocktake
     previous_slope = _calculate_previous_emission_slope(year_x, meta_file)
@@ -447,16 +498,26 @@ def get_adaptive_emissions( # ML
     s_total_emission.loc[:year_x] = s_emission_of_interest.loc[:year_x]
     s_total_emission.loc[year1:year1+sink_n_years-1] += total_sink
 
-    # How well the carbon budget closes at the stocktake: the growth rate is
-    # a heavily smoothed (and therefore lagged) trend and the sinks are a
-    # short-term mean, so the implied emissions in year X generally do not
-    # match the emissions the model actually used. # UHE
-    budget_closure_residual = float(
-        s_emission_of_interest.loc[year_x]
-        - (s_atmc_growth.loc[year_x] + total_sink))
+    # How well the carbon budget of the model closes in year X: the growth
+    # of the atmospheric carbon content that was actually observed, minus
+    # the growth implied by the emissions and the diagnosed sinks. This is
+    # deliberately independent of d_mode, so that it stays a diagnostic of
+    # the model rather than of the choice made above. It should stay close
+    # to zero; a large value means the diagnosed sinks do not account for
+    # the carbon that did not remain in the atmosphere, and both the sink
+    # calculation and the atmospheric carbon time series should be
+    # checked before trusting the resulting pathway. # UHE
+    observed_growth = float(
+        s_growth_raw.rolling(WINLEN_D, min_periods=1).mean().loc[year_x])
+    budget_closure_residual = observed_growth - float(
+        s_emission_of_interest.loc[year_x] - total_sink)
     print(f'Land sink: {land_sink} Pg C / yr, '
           f'ocean sink: {ocean_sink} Pg C / yr, '
           f'applied over {sink_n_years} years')
+    print(f'Observed atmospheric growth in Year X [Pg C / yr]: '
+          f'{observed_growth}')
+    print(f'Pathway starts from d = {float(s_atmc_growth.loc[year_x])} '
+          f'Pg C / yr (d_mode={d_mode!r})')
     print(f'Budget closure residual in Year X [Pg C / yr]: '
           f'{budget_closure_residual}')
     # We discard non-CO2 for the reasons stated above

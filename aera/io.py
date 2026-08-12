@@ -41,9 +41,11 @@ def store_metadata(meta_file: str | Path, arag_target_rel: float, arag_target_ab
             atmospheric carbon, in Pg C per unit of Omega # UHE
         atmc_threshold: Atmospheric carbon content at which the target is
             reached, in Pg C # UHE
-        budget_closure_residual: Difference in year X between the emissions
-            actually used and the emissions implied by the growth rate plus
-            the sinks, in Pg C / yr # UHE
+        budget_closure_residual: How well the carbon budget of the model
+            closes in year X, in Pg C / yr: the observed growth of the
+            atmospheric carbon content minus the growth implied by the
+            emissions and the diagnosed sinks. Independent of the d_mode
+            of get_adaptive_emissions, and should stay close to zero # UHE
 
     Returns:
         None
