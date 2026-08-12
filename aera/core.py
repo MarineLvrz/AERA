@@ -461,10 +461,11 @@ def get_adaptive_emissions( # ML
     # emission curve chase noise. We therefore use the trend of the raw
     # growth rate over the last WINLEN_GROWTH years, estimated the same way
     # extrapolated_runmean estimates its tail. # UHE
-    s_growth_raw = df['atmc_content'].loc[
+    s_growth_trend_window = df['atmc_content'].loc[
         year_x-WINLEN_GROWTH:year_x].diff().dropna()
     slope_tm1 = float(np.polyfit(
-        np.arange(len(s_growth_raw)), s_growth_raw.values, deg=1)[0])
+        np.arange(len(s_growth_trend_window)),
+        s_growth_trend_window.values, deg=1)[0])
 
     # Calculate the future atmospheric carbon growth curve.
     # The polynom length rules inside get_cheapest_curve were calibrated on
@@ -498,24 +499,32 @@ def get_adaptive_emissions( # ML
     s_total_emission.loc[:year_x] = s_emission_of_interest.loc[:year_x]
     s_total_emission.loc[year1:year1+sink_n_years-1] += total_sink
 
-    # How well the carbon budget of the model closes in year X: the growth
-    # of the atmospheric carbon content that was actually observed, minus
-    # the growth implied by the emissions and the diagnosed sinks. This is
-    # deliberately independent of d_mode, so that it stays a diagnostic of
-    # the model rather than of the choice made above. It should stay close
-    # to zero; a large value means the diagnosed sinks do not account for
-    # the carbon that did not remain in the atmosphere, and both the sink
-    # calculation and the atmospheric carbon time series should be
-    # checked before trusting the resulting pathway. # UHE
+    # How well the carbon budget of the model closes. There are two
+    # independent ways to say how fast the atmospheric carbon content is
+    # growing: differentiate the atmospheric carbon content itself, or take
+    # the emissions and subtract what the land and the ocean absorbed.
+    # Conservation of carbon says they must agree, so their difference is a
+    # check on the inputs rather than on the algorithm. All three terms are
+    # averaged over the same WINLEN_D years the sinks were averaged over,
+    # so that a trend in the emissions cannot show up as a false imbalance.
+    # This is deliberately independent of d_mode, so that it stays a
+    # diagnostic of the model rather than of the choice made above. A large
+    # value means the diagnosed sinks do not account for the carbon that
+    # did not remain in the atmosphere, and the sink calculation, the
+    # emissions and the atmospheric carbon time series should all be
+    # checked before the resulting pathway is trusted. # UHE
     observed_growth = float(
-        s_growth_raw.rolling(WINLEN_D, min_periods=1).mean().loc[year_x])
-    budget_closure_residual = observed_growth - float(
-        s_emission_of_interest.loc[year_x] - total_sink)
+        s_growth_raw.loc[year_x-WINLEN_D+1:year_x].mean())
+    mean_emission = float(
+        s_emission_of_interest.loc[year_x-WINLEN_D+1:year_x].mean())
+    budget_closure_residual = observed_growth - (mean_emission - total_sink)
     print(f'Land sink: {land_sink} Pg C / yr, '
           f'ocean sink: {ocean_sink} Pg C / yr, '
           f'applied over {sink_n_years} years')
-    print(f'Observed atmospheric growth in Year X [Pg C / yr]: '
-          f'{observed_growth}')
+    print(f'Observed atmospheric growth, mean over the last {WINLEN_D} '
+          f'years [Pg C / yr]: {observed_growth}')
+    print(f'Same growth implied by the carbon budget [Pg C / yr]: '
+          f'{mean_emission - total_sink}')
     print(f'Pathway starts from d = {float(s_atmc_growth.loc[year_x])} '
           f'Pg C / yr (d_mode={d_mode!r})')
     print(f'Budget closure residual in Year X [Pg C / yr]: '
