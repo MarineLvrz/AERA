@@ -41,12 +41,12 @@ def validate_df(df, year_x, model_start_year): # ML
             'The historical run is too short for this algorithm.')
 
     col_years_dict = {
-        'OmegaA': np.arange(model_start_year, year_x+1),
+        'omega_arag': np.arange(model_start_year, year_x+1),
         'ff_emission': np.arange(model_start_year, year_x+1),
         'lu_emission': np.arange(model_start_year, MAX_YEAR+1),
         'non_co2_emission': np.arange(model_start_year, MAX_YEAR+1),
         # The atmospheric carbon content is a diagnosed model output (like
-        # OmegaA), not a prescribed scenario, so it can only be available
+        # omega_arag), not a prescribed scenario, so it can only be available
         # up to the year of the stocktake. # UHE
         'atmc_content': np.arange(model_start_year, year_x+1),
         }
@@ -98,7 +98,7 @@ def get_base_df(
     `aera.core.get_adaptive_emissions` directly!
     The following steps are still neccessary before calling
     `get_adaptive_emissions`:
-    - Fill "OmegaA" column with aragonite saturation state
+    - Fill "omega_arag" column with aragonite saturation state
      data from the model.
     - Fill "atmc_content" column with the atmospheric carbon
       content diagnosed from the model (in Pg C), from the
@@ -154,13 +154,13 @@ def get_base_df(
     df = pd.concat(df_list, axis=1)
 
     # Take into account timesteps that are not assigned to any prescribed input data
-    df['OmegaA'] = np.nan                      # ML
+    df['omega_arag'] = np.nan                      # ML
     df.loc[2026:, 'ff_emission'] = np.nan      # ML
     df.loc[:1849, 'lu_emission'] = np.nan      # ML
     df.loc[:1849, 'non_co2_emission'] = np.nan # ML
     df.index.name = 'year'
     # Reorder columns
     df = df[['non_co2_emission', 'lu_emission', 
-             'ff_emission', 'atmc_content', 'OmegaA']] # ML
+             'ff_emission', 'atmc_content', 'omega_arag']] # ML
 
     return df.loc[MIN_YEAR:2499]

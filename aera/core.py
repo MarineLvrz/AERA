@@ -7,7 +7,7 @@ Contains the following functions:
     length (winlen).
 - extrapolated_runmean : Extrapolate a running mean at the beginning and end of the
     time series.
-- extrapolated_runmean_anth_arag : Calculate the extrapolated running
+- extrapolated_runmean_anth_omega_arag : Calculate the extrapolated running
     mean of the observed/simulated aragonite saturation state. Calls the functions
     extrapolated_runmean and runmean.
 - calculate_relative_target_aragonite : Calculate the relative target
@@ -106,7 +106,7 @@ def extrapolated_runmean(array: npt.NDArray, winlen: int) -> npt.NDArray:
     return array_runmean
 
 
-def extrapolated_runmean_anth_arag(year_x: int, model_start_year: int, s_arag: pd.Series,
+def extrapolated_runmean_anth_omega_arag(year_x: int, model_start_year: int, s_omega_arag: pd.Series,
                                    winlen: int) -> npt.NDArray: # ML
     """
     Calculate an extrapolated running mean of the simulated aragonite
@@ -117,19 +117,19 @@ def extrapolated_runmean_anth_arag(year_x: int, model_start_year: int, s_arag: p
         model_start_year (int): Year in which the historical
             simulation (pre-cursor for the adaptive scenario
             simulation) was started.
-        s_arag: Simulated aragonite saturation state timeseries
+        s_omega_arag: Simulated aragonite saturation state timeseries
         winlen: window length of running mean for saturation state fit
 
     Returns:
         Extrapolated running mean of the simulated aragonite saturation state.
     """
-    arag = np.array(s_arag.loc[model_start_year:year_x])
+    arag = np.array(s_omega_arag.loc[model_start_year:year_x])
 
     return extrapolated_runmean(arag, winlen)
 
 # Only needed for aragonite, because for temperature it is given as input
-def calculate_relative_target_aragonite(  # ML
-    arag_target_abs: float, s_arag: pd.Series, model_start_year: int) -> float:
+def calculate_relative_target_omega_aragonite(  # ML
+    omega_arag_target_abs: float, s_omega_arag: pd.Series, model_start_year: int) -> float:
     """
     Calculate the relative target for aragonite saturation state.
     Relative target aragonite, computed based on the method used for
@@ -139,18 +139,18 @@ def calculate_relative_target_aragonite(  # ML
     saturation state is decreasing.
 
     Args:
-        arag_target_abs (float): Absolute aragonite saturation state target
+        omega_arag_target_abs (float): Absolute aragonite saturation state target
             (e.g. 2.75 or 1.0 []).
-        s_arag: Simulated aragonite saturation state timeseries.
+        s_omega_arag: Simulated aragonite saturation state timeseries.
         model_start_year (int): Year in which the historical simulation
         (pre-cursor for the adaptive scenario simulation) was started.
 
     Returns:
-        arag_target_rel (float): relative aragonite saturation state target.
+        omega_arag_target_rel (float): relative aragonite saturation state target.
     """
-    arag_target_rel = arag_target_abs - np.nanmean(s_arag.loc[model_start_year:1900].values)
+    omega_arag_target_rel = omega_arag_target_abs - np.nanmean(s_omega_arag.loc[model_start_year:1900].values)
 
-    return arag_target_rel
+    return omega_arag_target_rel
 
 def _calculate_previous_emission_slope(year_x: int, meta_file: str | Path) -> float | None: # ML
     """
@@ -191,8 +191,8 @@ def _calculate_previous_emission_slope(year_x: int, meta_file: str | Path) -> fl
 
 
 def calculate_remaining_atmc_budget( # UHE
-        arag_anth: pd.Series, atmc_anth: pd.Series, arag_target_abs: float,
-        year_x: int, model_start_year: int, arag_abs_ts: pd.Series,
+        omega_arag_anth: pd.Series, atmc_anth: pd.Series, omega_arag_target_abs: float,
+        year_x: int, model_start_year: int, omega_arag_abs_ts: pd.Series,
         atmc_abs_ts: pd.Series) -> tuple[float, float]:
 
     """
@@ -209,16 +209,16 @@ def calculate_remaining_atmc_budget( # UHE
     additional atmospheric carbon rather than an amount of emissions.
 
     Args:
-        arag_anth (array-like): Time series of anthropogenic aragonite
+        omega_arag_anth (array-like): Time series of anthropogenic aragonite
         saturation state (without any natural variablity).
         atmc_anth (array-like): Time series of the anthropogenic
             atmospheric carbon content (without any natural variability).
-        arag_target_abs (float): Absolute target aragonite saturation state.
+        omega_arag_target_abs (float): Absolute target aragonite saturation state.
         year_x (int): Current year in which the emissions for the next
             five years should be calculated.
         model_start_year (int): Year in which the historical simulation
             (pre-cursor for the adaptive scenario simulation) was started.
-        arag_abs_ts (array-like): Time series of measured/simulated
+        omega_arag_abs_ts (array-like): Time series of measured/simulated
             aragonite saturation state (including natural variablity).
         atmc_abs_ts (array-like): Time series of the measured/simulated
             atmospheric carbon content (including natural variability).
@@ -233,18 +233,18 @@ def calculate_remaining_atmc_budget( # UHE
     """
 
     # Substract the reference period aragonite (1850-1900)
-    darag_ref_yearx = (
-        arag_anth.loc[year_x]) - arag_abs_ts.loc[model_start_year:1900].mean()
+    domega_arag_ref_yearx = (
+        omega_arag_anth.loc[year_x]) - omega_arag_abs_ts.loc[model_start_year:1900].mean()
     # Substract the reference period atmospheric carbon content (1850-1900)
     datmc_ref_yearx = (
         atmc_anth.loc[year_x]) - atmc_abs_ts.loc[model_start_year:1900].mean()
-    print('Relative anthropogenic acidification in Year X: ', darag_ref_yearx)
+    print('Relative anthropogenic acidification in Year X: ', domega_arag_ref_yearx)
     print('Anthropogenic atmospheric carbon in Year X: ', datmc_ref_yearx)
     # Sensitivity of Omega to atmospheric carbon (the analogue of the TCRE,
     # with the cumulative emissions replaced by the atmospheric carbon)
-    sensitivity = datmc_ref_yearx / darag_ref_yearx
+    sensitivity = datmc_ref_yearx / domega_arag_ref_yearx
     # Multiply the sensitivity with the remaining allowable acidification
-    reb_atmc = (arag_target_abs - arag_anth.loc[year_x]) * sensitivity
+    reb_atmc = (omega_arag_target_abs - omega_arag_anth.loc[year_x]) * sensitivity
     print('Sensitivity [Pg C per Omega]: ', sensitivity)
     print('Remaining atmospheric carbon budget [Pg C]: ', reb_atmc)
     print('Atmospheric carbon content at which the target is reached '
@@ -253,9 +253,9 @@ def calculate_remaining_atmc_budget( # UHE
     return reb_atmc, sensitivity
 
 def get_adaptive_emissions( # ML
-        arag_target_abs: float, year_x: int,
+        omega_arag_target_abs: float, year_x: int,
         model_start_year: int, df: pd.DataFrame, meta_file,
-        costum_anth_arag_func: Callable[[int, int, pd.Series], pd.Series] | None = None,
+        costum_anth_omega_arag_func: Callable[[int, int, pd.Series], pd.Series] | None = None,
         land_sink: float = 0.0, ocean_sink: float = 0.0,
         sink_n_years: int = 6, d_mode: str = 'budget') -> pd.Series:
     """
@@ -289,7 +289,7 @@ def get_adaptive_emissions( # ML
     projection, and the series steps down by the total sink at that point.
 
     Args:
-        arag_target_abs (float): TeAragonite saturation state target (e.g. 2.75 []).
+        omega_arag_target_abs (float): TeAragonite saturation state target (e.g. 2.75 []).
         year_x (int): Current year in which the emissions for the next
             five years should be calculated.
         model_start_year (int): Year in which the historical
@@ -297,7 +297,7 @@ def get_adaptive_emissions( # ML
         df (pd.DataFrame): Pandas dataframe with years (int) as index
             and the following columns (see utils.get_base_df which
             provides a skeleton of this dataframe):
-            - OmegaA:  Global or regional annual mean aragonite saturation state
+            - omega_arag:  Global or regional annual mean aragonite saturation state
               time series for the period ().
             - ff_emission: Global annual mean fossil fuel CO2
               emission time series (in Pg C / yr).
@@ -316,10 +316,10 @@ def get_adaptive_emissions( # ML
             an older, emission-based version of the AERA must not be
             reused, as it would silently feed a meaningless previous slope
             into this stocktake. # UHE
-        costum_anth_arag_func (Callable, optional): Custom function to calculate
+        costum_anth_omega_arag_func (Callable, optional): Custom function to calculate
             the anthropogenic aragonite saturation state. If None, the default
             extrapolated running mean is used. The function should have the signature:
-            costum_anth_arag_func(year_x: int, model_start_year: int, s_arag: pd.Series) -> pd.Series
+            costum_anth_omega_arag_func(year_x: int, model_start_year: int, s_omega_arag: pd.Series) -> pd.Series
         land_sink (float, optional): Land carbon sink in Pg C / yr,
             averaged over the years preceding the stocktake (see
             aera.carbon_sinks.calculate_total_sink). Default is 0. # UHE
@@ -376,26 +376,26 @@ def get_adaptive_emissions( # ML
     winlen = 31
 
     # Calculate relative aragonite target
-    arag_target_rel = calculate_relative_target_aragonite(arag_target_abs, df['OmegaA'],
+    omega_arag_target_rel = calculate_relative_target_omega_aragonite(omega_arag_target_abs, df['omega_arag'],
                                                           model_start_year)
 
     # Initialise the variable for anthropogenic aragonite time series until the stocktake time
-    s_arag_anth = df['OmegaA'].loc[model_start_year:year_x].copy()
+    s_omega_arag_anth = df['omega_arag'].loc[model_start_year:year_x].copy()
 
     # Extract anthropogenic aragonite time series
     # Second option does not exist for aragonite
-    if costum_anth_arag_func is None:
-        s_arag_anth.loc[:] = extrapolated_runmean_anth_arag(
-            year_x,model_start_year, df['OmegaA'], winlen)
+    if costum_anth_omega_arag_func is None:
+        s_omega_arag_anth.loc[:] = extrapolated_runmean_anth_omega_arag(
+            year_x,model_start_year, df['omega_arag'], winlen)
     else:
-        s_arag_anth.loc[:] = costum_anth_arag_func(
-            year_x, model_start_year, df['OmegaA'],
+        s_omega_arag_anth.loc[:] = costum_anth_omega_arag_func(
+            year_x, model_start_year, df['omega_arag'],
         )
 
     # Extract again the aragonite saturation state time series until
     # the time of the stocktake, simulated/measured anthropogenic aragonite
     # saturation state will be needed later
-    s_arag_abs = df['OmegaA'].loc[model_start_year:year_x].copy()
+    s_omega_arag_abs = df['omega_arag'].loc[model_start_year:year_x].copy()
 
     # Extract the anthropogenic atmospheric carbon content with the very
     # same filter that was applied to the aragonite saturation state, so
@@ -407,8 +407,8 @@ def get_adaptive_emissions( # ML
 
     # Calculate the remaining atmospheric carbon budget
     reb, atmc_sensitivity = calculate_remaining_atmc_budget(
-        s_arag_anth, s_atmc_anth, arag_target_abs, year_x,
-        model_start_year, s_arag_abs, s_atmc_abs) # UHE
+        s_omega_arag_anth, s_atmc_anth, omega_arag_target_abs, year_x,
+        model_start_year, s_omega_arag_abs, s_atmc_abs) # UHE
 
     # The curve is fitted on the atmospheric carbon growth rate, not on the
     # emissions: its integral is the remaining atmospheric carbon budget and
@@ -543,8 +543,8 @@ def get_adaptive_emissions( # ML
 
     # Store data to metafile for debug and post-analysis
     io.store_metadata(
-        meta_file, arag_target_rel, arag_target_abs, year_x,
-        s_arag_anth, s_total_emission, s_ff_emission, ec,
+        meta_file, omega_arag_target_rel, omega_arag_target_abs, year_x,
+        s_omega_arag_anth, s_total_emission, s_ff_emission, ec,
         s_atmc_anth=s_atmc_anth, s_atmc_growth=s_atmc_growth,
         land_sink=land_sink, ocean_sink=ocean_sink,
         atmc_sensitivity=atmc_sensitivity,
