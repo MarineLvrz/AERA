@@ -248,8 +248,9 @@ class EmissionCurve:
 
     @classmethod # ML
     def get_cheapest_curve(
-            cls, s_total_co2_emission: pd.Series, year_x: int,
-            reb: float, slope_tm1: float, previous_slope: float | None = None) -> EmissionCurve:
+            cls, s_total_emission: pd.Series, year_x: int,
+            reb: float, slope_tm1: float, previous_slope: float | None = None,
+            d_heuristic: float | None = None) -> EmissionCurve:
         """
         Factory method to get the best emission curve.
 
@@ -263,15 +264,26 @@ class EmissionCurve:
 
         Args:
             cls (Python class):
-            s_total_co2_emission (pd.Series): Total GHG emission (CO2-eq)
-                timeseries.
+            s_total_emission (pd.Series): Timeseries that the curve
+                continues. In the acidification version of the AERA this
+                is the atmospheric carbon growth rate (in Pg C / yr), not
+                the emissions themselves. # UHE
             year_x (int): Current year in which the emissions for the next
                 five years should be calculated.
-            reb (float): Remaining emission budget until the acidity target
-                 is reached in Pg C.
+            reb (float): Remaining budget until the acidity target is
+                reached in Pg C. In the acidification version of the AERA
+                this is the remaining *atmospheric* carbon budget. # UHE
             slope_tm1 (float): Slope of emission curve in year_x-1
                 previous_slope (float): Slope of the curve estimated by the
                 previous stocktake
+            d_heuristic (float, optional): Value used in place of `d` when
+                deriving the minimum and maximum polynom length below.
+                Those two rules were calibrated on `d` being the total CO2
+                emissions, so when the curve is fitted on a quantity of a
+                different magnitude (e.g. the atmospheric carbon growth
+                rate) the caller must pass the emission-equivalent value
+                here, otherwise the length bounds shift drastically.
+                Defaults to `d`, i.e. to the original behaviour. # UHE
         Returns:
             emission_curve (EmissionCurve): Optimal emission curve.
         """
@@ -281,8 +293,16 @@ class EmissionCurve:
 
         if previous_slope is None:
             # If no previous stocktake exist that used the AERA, use
-            # the slope at year X
-            c0 = s_total_co2_emission.diff().loc[year_x]
+            # the slope at year X, which is what slope_tm1 holds.
+            # This used to read s_total_emission.diff().loc[year_x]. For an
+            # emission timeseries the two are identical, because slope_tm1
+            # was defined as E(year_x) - E(year_x-1). They are not identical
+            # when the curve is fitted on the atmospheric carbon growth
+            # rate: that series is the difference of a running mean whose
+            # tail extrapolated_runmean replaces by a straight line, so its
+            # own difference is exactly zero and would leave the search grid
+            # centred on an arbitrary value. # UHE
+            c0 = slope_tm1
 
         # d is the present day emissions
         d = s_total_co2_emission.loc[year_x]
@@ -299,11 +319,19 @@ class EmissionCurve:
         # exceed 500 Pg C.
 
         reb_tmp = cp.deepcopy(reb)
-        d_tmp = cp.deepcopy(d)
+        # Both length rules below were calibrated on `d` being the total CO2
+        # emissions. `d_heuristic` lets a caller that fits the curve on a
+        # different quantity supply the emission-equivalent value. # UHE
+        d_tmp = cp.deepcopy(d if d_heuristic is None else d_heuristic)
 
         if np.abs(d_tmp) > 10:
             d_tmp = 10 * np.sign(d_tmp)
 
+        # Note: when the curve is fitted on the atmospheric carbon growth
+        # rate, `reb` is the remaining *atmospheric* carbon budget, which is
+        # roughly the airborne fraction (~0.45) times the emission-space REB.
+        # This 500 Pg C threshold therefore starts to extend the polynom at a
+        # correspondingly higher acidity target than it used to. # UHE
         reb_tmp = reb_tmp - 500
 
         if reb_tmp < 0:

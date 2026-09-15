@@ -41,11 +41,14 @@ def validate_df(df, year_x, model_start_year): # ML
             'The historical run is too short for this algorithm.')
 
     col_years_dict = {
-        'non_co2_emission': np.arange(model_start_year, MAX_YEAR+1),                                                                                          
-        'lu_emission': np.arange(model_start_year, MAX_YEAR+1),                                                                                               
-        'ff_emission': np.arange(model_start_year, year_x+1),                                                                                                 
-        'omega_arag': np.arange(model_start_year, year_x+1),                                                                                                 
-        # We do not validate temperature column because it is expected to be empty for the temperature simulation
+        'omega_arag': np.arange(model_start_year, year_x+1),
+        'ff_emission': np.arange(model_start_year, year_x+1),
+        'lu_emission': np.arange(model_start_year, MAX_YEAR+1),
+        'non_co2_emission': np.arange(model_start_year, MAX_YEAR+1),
+        # The atmospheric carbon content is a diagnosed model output (like
+        # omega_arag), not a prescribed scenario, so it can only be available
+        # up to the year of the stocktake. # UHE
+        'atmc_content': np.arange(model_start_year, year_x+1),
         }
     for col_name, years in col_years_dict.items():
         col = df[col_name].dropna()
@@ -74,8 +77,10 @@ def _load_dat_df(f, column_names, delim_whitespace=False):
     df.columns = column_names
     df.index.name = 'year'
     df.index = [int(x) for x in df.index.values]
+    # The reindex must include the last year of the file, otherwise the
+    # final data point of every input file is silently dropped. # UHE
     df = df.reindex(
-        np.arange(df.index.min(), df.index.max())).interpolate()
+        np.arange(df.index.min(), df.index.max()+1)).interpolate()
     return df
 
 
@@ -93,12 +98,18 @@ def get_base_df(
     `aera.core.get_adaptive_emissions` directly!
     The following steps are still neccessary before calling
     `get_adaptive_emissions`:
-    - Fill "OmegaA" column with aragonite saturation state
+    - Fill "omega_arag" column with aragonite saturation state
      data from the model.
+    - Fill "atmc_content" column with the atmospheric carbon
+      content diagnosed from the model (in Pg C), from the
+      model start year until the year of the stocktake. The
+      prefilled data is only the pre-AERA historical estimate
+      and must be overwritten with the running model's own
+      values at every stocktake. # UHE
     - Fill "ff_emission" column with CO2 emission data from
       year 2026 on.
     - If model-specific data is available for "lu_emission",
-      and "non_co2_emission" columns, please overwrite the 
+      and "non_co2_emission" columns, please overwrite the
       prefilled 'standard' data
 
     Args:
@@ -111,11 +122,15 @@ def get_base_df(
     non_co2_emission_file = data_dir / 'nonco2_emis_ssp126_v3.dat'
     lu_emission_file = data_dir / 'lu_emis_ssp126_bern3d_adj_GCB2020_v1.dat'
     ff_emission_file = data_dir / 'co2_ff_GCP_plus_NDC_v1.dat' # ML
+    atmos_c_content_file = data_dir / 'atmos_C_content_202600708.dat' # UHE: Derived atmospheric C content in PgC from historical ensemble members (1861-2025)
+    #ff_emission_file = data_dir / 'co2_ff_GCP_updated_v1.dat' # ML, most up to date ff emissions
 
     print(f'Use the following non-CO2 emission file: {non_co2_emission_file}')
     print(f'Use the following land use emission file: {lu_emission_file}')
     print(f'Use the following historical fossil fuel CO2 emission '
           f'file: {ff_emission_file}')
+    print(f'Use the following historical atmospheric carbon content '
+          f'file: {atmos_c_content_file}')
 
     df_list = []
     
@@ -131,19 +146,21 @@ def get_base_df(
     df_lu_emission = _load_dat_df(
         lu_emission_file, ['lu_emission'], delim_whitespace=True)
     df_list.append(df_lu_emission)
+    
+    df_c_content = _load_dat_df(
+        atmos_c_content_file, ['atmc_content'], delim_whitespace=True)
+    df_list.append(df_c_content)
 
     df = pd.concat(df_list, axis=1)
 
     # Take into account timesteps that are not assigned to any prescribed input data
-    df.loc[:1849, 'non_co2_emission'] = np.nan # ML                                                                                                           
-    df.loc[:1849, 'lu_emission'] = np.nan      # ML                                                                                                           
-    df.loc[2026:, 'ff_emission'] = np.nan      # ML                                                                                                           
-    df['temperature'] = np.nan                 # ML                                                                                                           
-    df['omega_arag'] = np.nan                  # ML 07.05.2026                                                                                                
-    df.index.name = 'year'                                                                                                                                    
-                                                                                                                                                              
-    # Reorder columns                                                                                                                                         
-    df = df[['non_co2_emission', 'lu_emission',                                                                                                               
-             'ff_emission', 'temperature', 'omega_arag']] # ML 07.05.2026
+    df['omega_arag'] = np.nan                      # ML
+    df.loc[2026:, 'ff_emission'] = np.nan      # ML
+    df.loc[:1849, 'lu_emission'] = np.nan      # ML
+    df.loc[:1849, 'non_co2_emission'] = np.nan # ML
+    df.index.name = 'year'
+    # Reorder columns
+    df = df[['non_co2_emission', 'lu_emission', 
+             'ff_emission', 'atmc_content', 'omega_arag']] # ML
 
     return df.loc[MIN_YEAR:2499]
