@@ -13,7 +13,7 @@ curve like (see below for the defintions of these quantities):
 The main usage of the EmissionCurve class is to find an
 optimal (see below how "optimal" is defined) future
 emission curve given several variables. See classmethod
-`get_cheapest_curve` for additional information.
+`get_cheapest_curve` for extra information.
 
 The optimal future emission curve is characterized as follows:
 - The integral of the emission curve from "year X"
@@ -305,7 +305,7 @@ class EmissionCurve:
             c0 = slope_tm1
 
         # d is the present day emissions
-        d = s_total_emission.loc[year_x]
+        d = s_total_co2_emission.loc[year_x]
 
         # The future emission curve needs to be at least 5 years long.
         # When the acidity target is almost reached and emissions
@@ -370,3 +370,4 @@ class EmissionCurve:
             reb=float(reb),
             slope_tm1=float(slope_tm1),
         )
+

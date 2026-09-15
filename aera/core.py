@@ -154,8 +154,9 @@ def calculate_relative_target_omega_aragonite(  # ML
 
 def _calculate_previous_emission_slope(year_x: int, meta_file: str | Path) -> float | None: # ML
     """
-    Calculate the slope at year X by using the emission
+    Calculate the slope at Year X by using the emission
     curve from the previous stocktake.
+
     To make the emission curve as smooth as possible the
     AERA algorithm has to use the previously calculated
     emission curve parameters (i.e. a, b, and c).
@@ -163,7 +164,7 @@ def _calculate_previous_emission_slope(year_x: int, meta_file: str | Path) -> fl
     Args:
         year_x (int): Current year in which the emissions for the next
             five years should be calculated.
-        meta_file (str or pathlib.Path): File for temporary data which
+        combined_meta_file (str or pathlib.Path): File for temporary data which
             should be transfered from one run of the AERA algorithm
             to the next.
 
@@ -183,10 +184,16 @@ def _calculate_previous_emission_slope(year_x: int, meta_file: str | Path) -> fl
         a = ds.ec_a.sel(year_stocktake=year_x-5)
         b = ds.ec_b.sel(year_stocktake=year_x-5)
         c = ds.ec_c.sel(year_stocktake=year_x-5)
+    # In case it tries to access a dictionary key that does not exist.
+    # We expect it to occur only in 2025 when no previous stocktake exist.
     except KeyError:
         print(f"Emission curve parameters not found for year_stocktake = {year_x - 5}. Cannot calculate previous emission slope.")
         return None
     t = 5
+    print(f'DEBUG 10.07.2026, AERA offline, a = {a.values}')
+    print(f'DEBUG 10.07.2026, AERA offline, b = {b.values}')
+    print(f'DEBUG 10.07.2026, AERA offline, c = {c.values}') 
+
     return 3 * a * t**2 + 2 * b * t + c
 
 
@@ -364,6 +371,10 @@ def get_adaptive_emissions( # ML
         1850, model_start_year)
     utils.validate_df(df, year_x, model_start_year)
 
+    # ML 12.05.26 we want both targets to return the 3 emission time series
+    ghg_emission_cols = ['ff_emission', 'lu_emission', 'non_co2_emission']
+    s_total_ghg_emission = df[ghg_emission_cols].sum(skipna=True, axis=1)
+
     # We discard non-co2, because in the case of aragonite saturation
     # state, we want only ff + LUC. Non-CO2 do not impact ocean
     # acidification.
@@ -446,8 +457,9 @@ def get_adaptive_emissions( # ML
             s_emission_of_interest.loc[year_x] - total_sink)
 
     # Read in slope at Year_X as estimated at previous stocktake
-    previous_slope = _calculate_previous_emission_slope(year_x, meta_file)
-    if previous_slope is not None:
+    previous_slope = _calculate_previous_emission_slope(year_x, combined_meta_file) # ML 15.05.2026, we want to access the parameters from the chosen emission curve
+    print(f'DEBUG 28.07.2026, AERA offline, previous_slope (before "if") = {previous_slope}')
+    if previous_slope: # Only executed when not none
         previous_slope = float(previous_slope)
 
     # Calculate the slope of the atmospheric growth curve at year X-1.

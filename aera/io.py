@@ -82,12 +82,16 @@ def store_metadata(meta_file: str | Path, arag_target_rel: float, arag_target_ab
             )
         df_scalar = df_scalar.set_index(['year_stocktake'])
 
-    df_scalar.loc[year_x, 'arag_target_abs'] = arag_target_abs
+    df_scalar.loc[year_x, 'omega_arag_target_abs'] = omega_arag_target_abs
     target_year_abs = emission_curve.target_year_rel + year_x
-    df_scalar.loc[year_x, 'total_emission_budget'] = (
-        s_total_emission.loc[:target_year_abs].sum())
+    df_scalar.loc[year_x, 'total_ghg_emission_budget'] = (
+    s_total_ghg_emission.loc[:target_year_abs].sum()) # ML 13.05.26, we want to output the total ghg emission budget for both targets
+    df_scalar.loc[year_x, 'total_co2_emission_budget'] = (
+        s_total_co2_emission.loc[:target_year_abs].sum())
     df_scalar.loc[year_x, 'ff_emission_budget'] = (
         s_ff_emission.loc[:target_year_abs].sum())
+    df_scalar.loc[year_x, 'ff_emission_budget_5yrs'] = (
+        s_ff_emission.loc[:year_x+5].sum()) # ML 18.06.2026, cumulative ff-emissions until 5 years after the stocktake year
     df_scalar.loc[year_x, 'reb'] = emission_curve.reb
     df_scalar.loc[year_x, 'land_sink'] = land_sink
     df_scalar.loc[year_x, 'ocean_sink'] = ocean_sink
@@ -108,12 +112,13 @@ def store_metadata(meta_file: str | Path, arag_target_rel: float, arag_target_ab
     for year in s_ff_emission.loc[:target_year_abs].index.values:
         df_timeseries.loc[
             (year_x, year), 'ff_emission'] = s_ff_emission.loc[year]
-    for year in s_total_emission.loc[:target_year_abs].index.values:
+    for year in s_total_co2_emission.loc[:target_year_abs].index.values:
         df_timeseries.loc[
-            (year_x, year), 'total_emission'] = s_total_emission.loc[year]
-    for year in s_arag_anth.loc[:target_year_abs].index.values:
+            (year_x, year), 'total_co2_emission'] = s_total_co2_emission.loc[year]
+    for year in s_total_ghg_emission.loc[:target_year_abs].index.values:
         df_timeseries.loc[
-            (year_x, year), 'arag_anth'] = s_arag_anth.loc[year]
+            (year_x, year), 'total_ghg_emission'] = s_total_ghg_emission.loc[year] # ML 12.05.26, we want both targets to return the 3 emission time series
+    for year in s_omega_arag_anth.loc[:target_year_abs].index.values:
         df_timeseries.loc[
             (year_x, year), 'arag_anth_rel'] = (
                   s_arag_anth.loc[year] - arag_target_abs + arag_target_rel)
