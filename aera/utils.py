@@ -120,11 +120,12 @@ def get_base_df(
     """
     data_dir = Path(aera.__file__).parent / 'data' # Location where this file was installed as part of AERA package. Take the parent file and go into data.
     non_co2_emission_file = data_dir / 'nonco2_emis_ssp126_v3.dat'
-    lu_emission_file = data_dir / 'lu_emis_ssp126_bern3d_adj_GCB2020_v1.dat'
-    ff_emission_file = data_dir / 'co2_ff_GCP_plus_NDC_v1.dat' # ML
+    #lu_emission_file = data_dir / 'lu_emis_ssp126_bern3d_adj_GCB2020_v1.dat'
+    lu_emission_file = data_dir / 'co2_luc_bern3d_smooth_scaled_to_GCP_update_20260921.dat' # ML 21.09.2026, Update GCP2025 
+    #ff_emission_file = data_dir / 'co2_ff_GCP_plus_NDC_v1.dat'
+    ff_emission_file = data_dir / 'co2_ff_GCP_update_20260921.dat' # ML 21.09.2026, Update GCP2025
     atmos_c_content_file = data_dir / 'atmos_C_content_202600708.dat' # UHE: Derived atmospheric C content in PgC from historical ensemble members (1861-2025)
-    #ff_emission_file = data_dir / 'co2_ff_GCP_updated_v1.dat' # ML, most up to date ff emissions
-
+    
     print(f'Use the following non-CO2 emission file: {non_co2_emission_file}')
     print(f'Use the following land use emission file: {lu_emission_file}')
     print(f'Use the following historical fossil fuel CO2 emission '
