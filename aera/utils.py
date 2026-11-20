@@ -84,9 +84,9 @@ def get_base_df(
     data_dir = Path(aera.__file__).parent / 'data'
     non_co2_emission_file = data_dir / 'nonco2_emis_ssp126_v3.dat'
     #lu_emission_file = data_dir / 'lu_emis_ssp126_bern3d_adj_GCB2020_v1.dat'
-    lu_emission_file = data_dir / 'co2_luc_bern3d_smooth_scaled_to_GCP_update_20260821.dat' # ML 18.09.2026, Update GCP2025
+    lu_emission_file = data_dir / 'co2_luc_bern3d_smooth_scaled_to_GCP_update_20260921.dat' # ML 21.09.2026, Update GCP2025
     #ff_emission_file = data_dir / 'co2_ff_GCP_plus_NDC_v1.dat'
-    ff_emission_file = data_dir / 'co2_ff_GCP_update_20260821.dat' # ML 18.09.2026, Update GCP2025
+    ff_emission_file = data_dir / 'co2_ff_GCP_update_20260921.dat' # ML 21.09.2026, Update GCP2025
 
     print(f'Use the following non-CO2 emission file: {non_co2_emission_file}')
     print(f'Use the following land use emission file: {lu_emission_file}')
