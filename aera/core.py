@@ -22,7 +22,6 @@ Contains the following functions:
 """
 
 from pathlib import Path
-
 from typing import Callable
 
 import numpy as np
@@ -30,9 +29,7 @@ import numpy.typing as npt
 import pandas as pd
 import xarray as xr
 
-from aera import utils
-from aera import io
-from aera import emission_curve
+from aera import emission_curve, io, utils
 
 
 # Window length over which the recent trend of the atmospheric carbon growth
@@ -62,7 +59,8 @@ def runmean(array: npt.NDArray, winlen: int) -> npt.NDArray:
         Running mean of any timeseries given a window length.
     """
     print('--------------------------------')
-    print('Executing AERA on branch AERA_2.0')
+    print('Executing AERA on branch aera_combined_for_acidification_only')
+    print('Corresponding source code location: /users/mleyvraz/aera_combined_for_acidification_only_gcp2025/aera/aera')
     print('--------------------------------')
 
     return np.convolve(array, np.ones((winlen)) / winlen, mode='same')
@@ -152,7 +150,7 @@ def calculate_relative_target_omega_aragonite(  # ML
 
     return omega_arag_target_rel
 
-def _calculate_previous_emission_slope(year_x: int, meta_file: str | Path) -> float | None: # ML
+def _calculate_previous_emission_slope(year_x: int, combined_meta_file: str | Path) -> float | None: # ML
     """
     Calculate the slope at Year X by using the emission
     curve from the previous stocktake.
@@ -171,10 +169,10 @@ def _calculate_previous_emission_slope(year_x: int, meta_file: str | Path) -> fl
     Returns:
         Emission slope at year X.
     """
-    meta_file = Path(meta_file)
-    if not meta_file.exists():
+    combined_meta_file = Path(combined_meta_file)
+    if not combined_meta_file.exists():
         return None
-    ds = xr.open_dataset(meta_file)
+    ds = xr.open_dataset(combined_meta_file)
 
     # check if year_stocktake = year_x - 5 exists in the dataset
     if year_x - 5 not in ds.year_stocktake.values:
@@ -261,7 +259,7 @@ def calculate_remaining_atmc_budget( # UHE
 
 def get_adaptive_emissions( # ML
         omega_arag_target_abs: float, year_x: int,
-        model_start_year: int, df: pd.DataFrame, meta_file,
+        model_start_year: int, df: pd.DataFrame, combined_meta_file,
         costum_anth_omega_arag_func: Callable[[int, int, pd.Series], pd.Series] | None = None,
         land_sink: float = 0.0, ocean_sink: float = 0.0,
         sink_n_years: int = 6, d_mode: str = 'budget') -> pd.Series:
@@ -315,7 +313,7 @@ def get_adaptive_emissions( # ML
             - atmc_content: Global atmospheric carbon content diagnosed
               from the model (in Pg C), from the model start year until
               the year of the stocktake. # UHE
-        meta_file (str or pathlib.Path): File for temporary data which
+        combined_meta_file (str or pathlib.Path): File for temporary data which
             should be transfered from one run of the AERA algorithm
             to the next. Note that the stored emission curve parameters
             (ec_a, ec_b, ec_c, ec_d) now describe the atmospheric carbon
@@ -371,15 +369,11 @@ def get_adaptive_emissions( # ML
         1850, model_start_year)
     utils.validate_df(df, year_x, model_start_year)
 
-    # ML 12.05.26 we want both targets to return the 3 emission time series
-    ghg_emission_cols = ['ff_emission', 'lu_emission', 'non_co2_emission']
-    s_total_ghg_emission = df[ghg_emission_cols].sum(skipna=True, axis=1)
-
     # We discard non-co2, because in the case of aragonite saturation
     # state, we want only ff + LUC. Non-CO2 do not impact ocean
     # acidification.
-    emission_of_interest_cols = ['ff_emission', 'lu_emission'] # ML
-    s_emission_of_interest = df[emission_of_interest_cols].sum(skipna=True, axis=1)
+    co2_emission_cols = ['ff_emission', 'lu_emission'] # ML
+    s_total_co2_emission = df[co2_emission_cols].sum(skipna=True, axis=1)
 
     total_sink = land_sink + ocean_sink
 
@@ -454,7 +448,7 @@ def get_adaptive_emissions( # ML
         # running, so the pathway is continuous across the stocktake and
         # the sink cancels out of that continuity condition entirely. # UHE
         s_atmc_growth.loc[year_x] = (
-            s_emission_of_interest.loc[year_x] - total_sink)
+            s_total_co2_emission.loc[year_x] - total_sink)
 
     # Read in slope at Year_X as estimated at previous stocktake
     previous_slope = _calculate_previous_emission_slope(year_x, combined_meta_file) # ML 15.05.2026, we want to access the parameters from the chosen emission curve
@@ -505,11 +499,11 @@ def get_adaptive_emissions( # ML
     # averaged over the years before the stocktake and are only meaningful
     # for a comparable period, so they are applied over the years until the
     # next stocktake and not over the whole curve. # UHE
-    s_total_emission = s_atmc_growth.copy()
+    s_ec_emission = s_atmc_growth.copy()
     # Keep the emissions that were actually used over the historical period,
     # so that the join at the stocktake stays meaningful in the metadata.
-    s_total_emission.loc[:year_x] = s_emission_of_interest.loc[:year_x]
-    s_total_emission.loc[year1:year1+sink_n_years-1] += total_sink
+    s_ec_emission.loc[:year_x] = s_total_co2_emission.loc[:year_x]
+    s_ec_emission.loc[year1:year1+sink_n_years-1] += total_sink
 
     # How well the carbon budget of the model closes. There are two
     # independent ways to say how fast the atmospheric carbon content is
@@ -528,7 +522,7 @@ def get_adaptive_emissions( # ML
     observed_growth = float(
         s_growth_raw.loc[year_x-WINLEN_D+1:year_x].mean())
     mean_emission = float(
-        s_emission_of_interest.loc[year_x-WINLEN_D+1:year_x].mean())
+        s_total_co2_emission.loc[year_x-WINLEN_D+1:year_x].mean())
     budget_closure_residual = observed_growth - (mean_emission - total_sink)
     print(f'Land sink: {land_sink} Pg C / yr, '
           f'ocean sink: {ocean_sink} Pg C / yr, '
@@ -544,19 +538,27 @@ def get_adaptive_emissions( # ML
     # We discard non-CO2 for the reasons stated above
     print('CO2 emissions [Pg C] (fossil-fuel CO2 + land use) '
           'over next years:')
-    print(s_total_emission.loc[year1:year1+sink_n_years-1])
+    print(s_ec_emission.loc[year1:year1+sink_n_years-1])
 
     # Calculate fossil fuel emissions as the difference between
     # estimated emissions of interest and prescribed land use emissions
     # We only need to subtract LUC emissions in the case of OA, non-CO2
-    # emissions are not considered into 's_total_emission'
-    s_ff_emission = s_total_emission - df['lu_emission'] # ML
+    # emissions are not considered into 's_ec_emission'
+    s_ff_emission = s_ec_emission - df['lu_emission'] # ML
     s_ff_emission.name = 'ff_emission'
+    
+    # ML 12.05.26 we want both targets to return the 3 emission time series
+    #ghg_emission_cols = ['ff_emission', 'lu_emission', 'non_co2_emission']
+    #s_total_ghg_emission = df[ghg_emission_cols].sum(skipna=True, axis=1)
+    # ML 23.11.26 we want both targets to return the 3 emission time series
+    s_total_ghg_emission = s_ec_emission + df['non_co2_emission']
+    s_total_ghg_emission.name = 'total_ghg_emission'
+
 
     # Store data to metafile for debug and post-analysis
     io.store_metadata(
-        meta_file, omega_arag_target_rel, omega_arag_target_abs, year_x,
-        s_omega_arag_anth, s_total_emission, s_ff_emission, ec,
+        combined_meta_file, omega_arag_target_rel, omega_arag_target_abs, year_x,
+        s_omega_arag_anth, s_total_ghg_emission, s_ec_emission, s_ff_emission, ec,
         s_atmc_anth=s_atmc_anth, s_atmc_growth=s_atmc_growth,
         land_sink=land_sink, ocean_sink=ocean_sink,
         atmc_sensitivity=atmc_sensitivity,

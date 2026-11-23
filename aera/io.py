@@ -7,9 +7,10 @@ import xarray as xr
 
 from aera.emission_curve import EmissionCurve
 
-def store_metadata(meta_file: str | Path, arag_target_rel: float, arag_target_abs: float,
-                   year_x: int, s_arag_anth: pd.Series,
-                   s_total_emission: pd.Series, s_ff_emission: pd.Series,
+
+def store_metadata(meta_file: str | Path, omega_arag_target_rel: float, omega_arag_target_abs: float,
+                   year_x: int, s_omega_arag_anth: pd.Series,
+                   s_total_ghg_emission: pd.Series, s_total_co2_emission: pd.Series, s_ff_emission: pd.Series,
                    emission_curve: EmissionCurve,
                    s_atmc_anth: pd.Series, s_atmc_growth: pd.Series,
                    land_sink: float, ocean_sink: float,
@@ -19,11 +20,12 @@ def store_metadata(meta_file: str | Path, arag_target_rel: float, arag_target_ab
 
     Args:
         meta_file: Path to the metadata netCDF file
-        arag_target_rel: Relative aragonite saturation state target
-        arag_target_abs: Absolute aragonite saturation state target
+        omega_arag_target_rel: Relative aragonite saturation state target
+        omega_arag_target_abs: Absolute aragonite saturation state target
         year_x: Year of the stocktake
         s_arag_anth: Anthropogenic aragonite saturation state time series
-        s_total_emission: Total emission time series
+        s_total_ghg_emission: Total greenhouse gas emission time series
+        s_total_co2_emission: CO2 emission time series
         s_ff_emission: Fossil fuel emission time series
         emission_curve: Emission curve object with calculated parameters.
             Note that its parameters (a, b, c, d) and its `reb` describe the
@@ -121,7 +123,7 @@ def store_metadata(meta_file: str | Path, arag_target_rel: float, arag_target_ab
     for year in s_omega_arag_anth.loc[:target_year_abs].index.values:
         df_timeseries.loc[
             (year_x, year), 'arag_anth_rel'] = (
-                  s_arag_anth.loc[year] - arag_target_abs + arag_target_rel)
+                  s_omega_arag_anth.loc[year] - omega_arag_target_abs + omega_arag_target_rel)
     for year in s_atmc_anth.loc[:target_year_abs].index.values:
         df_timeseries.loc[
             (year_x, year), 'atmc_anth'] = s_atmc_anth.loc[year]
