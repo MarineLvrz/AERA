@@ -248,7 +248,7 @@ class EmissionCurve:
 
     @classmethod # ML
     def get_cheapest_curve(
-            cls, s_total_emission: pd.Series, year_x: int,
+            cls, s_total_co2_emission: pd.Series, year_x: int,
             reb: float, slope_tm1: float, previous_slope: float | None = None,
             d_heuristic: float | None = None) -> EmissionCurve:
         """
@@ -264,7 +264,7 @@ class EmissionCurve:
 
         Args:
             cls (Python class):
-            s_total_emission (pd.Series): Timeseries that the curve
+            s_total_co2_emission (pd.Series): Timeseries that the curve
                 continues. In the acidification version of the AERA this
                 is the atmospheric carbon growth rate (in Pg C / yr), not
                 the emissions themselves. # UHE

@@ -58,10 +58,6 @@ def runmean(array: npt.NDArray, winlen: int) -> npt.NDArray:
     Returns:
         Running mean of any timeseries given a window length.
     """
-    print('--------------------------------')
-    print('Executing AERA on branch aera_combined_for_acidification_only')
-    print('Corresponding source code location: /users/mleyvraz/aera_combined_for_acidification_only_gcp2025/aera/aera')
-    print('--------------------------------')
 
     return np.convolve(array, np.ones((winlen)) / winlen, mode='same')
 
@@ -163,7 +159,8 @@ def _calculate_previous_emission_slope(year_x: int, combined_meta_file: str | Pa
         year_x (int): Current year in which the emissions for the next
             five years should be calculated.
         combined_meta_file (str or pathlib.Path): File for temporary data which
-            should be transfered from one run of the AERA algorithm
+            should be transfered from one run of the AERA al
+            gorithm
             to the next.
 
     Returns:
@@ -259,7 +256,7 @@ def calculate_remaining_atmc_budget( # UHE
 
 def get_adaptive_emissions( # ML
         omega_arag_target_abs: float, year_x: int,
-        model_start_year: int, df: pd.DataFrame, combined_meta_file,
+        model_start_year: int, df: pd.DataFrame, meta_file, combined_meta_file,
         costum_anth_omega_arag_func: Callable[[int, int, pd.Series], pd.Series] | None = None,
         land_sink: float = 0.0, ocean_sink: float = 0.0,
         sink_n_years: int = 6, d_mode: str = 'budget') -> pd.Series:
@@ -313,7 +310,7 @@ def get_adaptive_emissions( # ML
             - atmc_content: Global atmospheric carbon content diagnosed
               from the model (in Pg C), from the model start year until
               the year of the stocktake. # UHE
-        combined_meta_file (str or pathlib.Path): File for temporary data which
+        meta_file (str or pathlib.Path): File for temporary data which
             should be transfered from one run of the AERA algorithm
             to the next. Note that the stored emission curve parameters
             (ec_a, ec_b, ec_c, ec_d) now describe the atmospheric carbon
@@ -362,6 +359,11 @@ def get_adaptive_emissions( # ML
             `sink_n_years` values are emissions; see the note above.
     """
 
+    print('--------------------------------')
+    print('Executing AERA on branch aera_combined_for_acidification_only')
+    print('Corresponding source code location: /users/mleyvraz/aera_combined_for_acidification_only_gcp2025/aera/aera')
+    print('--------------------------------')
+    
     # Some CMIP5 models start later than 1850. The earliest start year
     # is 1850 because no observed temperature record exists before.
     # Simulated parameters before 1850 are not used
@@ -557,7 +559,7 @@ def get_adaptive_emissions( # ML
 
     # Store data to metafile for debug and post-analysis
     io.store_metadata(
-        combined_meta_file, omega_arag_target_rel, omega_arag_target_abs, year_x,
+        meta_file, omega_arag_target_rel, omega_arag_target_abs, year_x,
         s_omega_arag_anth, s_total_ghg_emission, s_ec_emission, s_ff_emission, ec,
         s_atmc_anth=s_atmc_anth, s_atmc_growth=s_atmc_growth,
         land_sink=land_sink, ocean_sink=ocean_sink,
