@@ -343,7 +343,7 @@ def get_adaptive_emissions(
 
     # ML 12.05.26 we want both targets to return the 3 emission time series
     co2_emission_cols = ['ff_emission', 'lu_emission'] # ML
-    s_total_co2_emission = df[co2_emission_cols].sum(skipna=True, axis=1)
+    s_total_co2_emission = df[co2_emission_cols].sum(skipna=True, axis=1) # ML 24.11.2026, these lines are very likely useless, but they do not interfere with the results.
 
     # Define window length for extrapolated running mean
     winlen = 31
