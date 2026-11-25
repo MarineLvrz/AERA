@@ -141,7 +141,7 @@ def calculate_absolute_target_temperature(
     return temperature_target_abs
 
 
-def _calculate_previous_emission_slope(year_x, combined_meta_file): # ML 15.05.2026, we rename meta_file to combined_meta_file to be more specific and avoid confusion with the meta_file used in get_adaptive_emissions. For the combined version, we want to refer to the combined file.
+def _calculate_previous_emission_slope(year_x, meta_file):
     """
     Calculate the slope at Year X by using the emission
     curve from the previous stocktake.
@@ -153,15 +153,15 @@ def _calculate_previous_emission_slope(year_x, combined_meta_file): # ML 15.05.2
     Args:
         year_x (int): Current year in which the emissions for the next
             five years should be calculated.
-        combined_meta_file (str or pathlib.Path): File for temporary data which
+        meta_file (str or pathlib.Path): File for temporary data which
             should be transfered from one run of the AERA algorithm
             to the next.
 
     """
-    combined_meta_file = Path(combined_meta_file)
-    if not combined_meta_file.exists():
+    meta_file = Path(meta_file)
+    if not meta_file.exists():
         return
-    ds = xr.open_dataset(combined_meta_file)
+    ds = xr.open_dataset(meta_file)
     try:
         a = ds.ec_a.sel(year_stocktake=year_x-5)
         b = ds.ec_b.sel(year_stocktake=year_x-5)
@@ -377,7 +377,7 @@ def get_adaptive_emissions(
         model_start_year, s_temperature_abs)
 
     # Read in slope at Year_X as estimated at previous stocktake
-    previous_slope = _calculate_previous_emission_slope(year_x, combined_meta_file) # ML 15.05.2026, we want to access the parameters from the chosen emission curve
+    previous_slope = _calculate_previous_emission_slope(year_x, meta_file) # ML 24.11.2026, we want to access the parameters from the previous emission curve generated for the temperature target
     if previous_slope is not None:
         previous_slope = float(previous_slope)
 
