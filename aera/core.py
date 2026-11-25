@@ -146,7 +146,7 @@ def calculate_relative_target_omega_aragonite(  # ML
 
     return omega_arag_target_rel
 
-def _calculate_previous_emission_slope(year_x: int, combined_meta_file: str | Path) -> float | None: # ML
+def _calculate_previous_emission_slope(year_x: int, meta_file: str | Path) -> float | None: # ML
     """
     Calculate the slope at Year X by using the emission
     curve from the previous stocktake.
@@ -158,7 +158,7 @@ def _calculate_previous_emission_slope(year_x: int, combined_meta_file: str | Pa
     Args:
         year_x (int): Current year in which the emissions for the next
             five years should be calculated.
-        combined_meta_file (str or pathlib.Path): File for temporary data which
+        meta_file (str or pathlib.Path): File for temporary data which
             should be transfered from one run of the AERA al
             gorithm
             to the next.
@@ -166,10 +166,10 @@ def _calculate_previous_emission_slope(year_x: int, combined_meta_file: str | Pa
     Returns:
         Emission slope at year X.
     """
-    combined_meta_file = Path(combined_meta_file)
-    if not combined_meta_file.exists():
+    meta_file = Path(meta_file)
+    if not meta_file.exists():
         return None
-    ds = xr.open_dataset(combined_meta_file)
+    ds = xr.open_dataset(meta_file)
 
     # check if year_stocktake = year_x - 5 exists in the dataset
     if year_x - 5 not in ds.year_stocktake.values:
@@ -453,7 +453,7 @@ def get_adaptive_emissions( # ML
             s_total_co2_emission.loc[year_x] - total_sink)
 
     # Read in slope at Year_X as estimated at previous stocktake
-    previous_slope = _calculate_previous_emission_slope(year_x, combined_meta_file) # ML 15.05.2026, we want to access the parameters from the chosen emission curve
+    previous_slope = _calculate_previous_emission_slope(year_x, meta_file) # ML 24.11.2026, we want to access the parameters from the previous emission curve generated for the acidification target
     print(f'DEBUG 28.07.2026, AERA offline, previous_slope (before "if") = {previous_slope}')
     if previous_slope: # Only executed when not none
         previous_slope = float(previous_slope)
