@@ -23,7 +23,7 @@ def store_metadata(meta_file: str | Path, omega_arag_target_rel: float, omega_ar
         omega_arag_target_rel: Relative aragonite saturation state target
         omega_arag_target_abs: Absolute aragonite saturation state target
         year_x: Year of the stocktake
-        s_arag_anth: Anthropogenic aragonite saturation state time series
+        s_omega_arag_anth: Anthropogenic aragonite saturation state time series
         s_total_ghg_emission: Total greenhouse gas emission time series
         s_total_co2_emission: CO2 emission time series
         s_ff_emission: Fossil fuel emission time series
@@ -57,10 +57,10 @@ def store_metadata(meta_file: str | Path, omega_arag_target_rel: float, omega_ar
     timeseries_csv = Path(str(meta_file) + '.timeseries.csv')
     scalar_csv = Path(str(meta_file) + '.scalar.csv')
 
-    timeseries_columns = ['total_emission', 'ff_emission', 'arag_anth', 'arag_anth_rel',
+    timeseries_columns = ['total_emission', 'ff_emission', 'omega_arag_anth', 'omega_arag_anth_rel',
                           'atmc_anth', 'atmc_growth']
     scalar_columns = [
-        'arag_target_abs', 'total_emission_budget', 'ff_emission_budget',
+        'omega_arag_target_abs', 'total_emission_budget', 'ff_emission_budget',
         'reb', 'ec_cost', 'ec_reb_diff', 'ec_overshoot_integral', 'ec_slope_t1',
         'ec_slope_change', 'ec_overshoot','ec_curvature', 'ec_target_year_rel',
         'ec_a', 'ec_b', 'ec_c', 'ec_d',
@@ -122,7 +122,7 @@ def store_metadata(meta_file: str | Path, omega_arag_target_rel: float, omega_ar
             (year_x, year), 'total_ghg_emission'] = s_total_ghg_emission.loc[year] # ML 12.05.26, we want both targets to return the 3 emission time series
     for year in s_omega_arag_anth.loc[:target_year_abs].index.values:
         df_timeseries.loc[
-            (year_x, year), 'arag_anth_rel'] = (
+            (year_x, year), 'omega_arag_anth_rel'] = (
                   s_omega_arag_anth.loc[year] - omega_arag_target_abs + omega_arag_target_rel)
     for year in s_atmc_anth.loc[:target_year_abs].index.values:
         df_timeseries.loc[
