@@ -163,9 +163,9 @@ def _calculate_previous_emission_slope(year_x, meta_file):
         return
     ds = xr.open_dataset(meta_file)
     try:
-        a = ds.ec_a.sel(year_stocktake=year_x-5)
-        b = ds.ec_b.sel(year_stocktake=year_x-5)
-        c = ds.ec_c.sel(year_stocktake=year_x-5)
+        a = ds.ec_a_temp.sel(year_stocktake=year_x-5)
+        b = ds.ec_b_temp.sel(year_stocktake=year_x-5)
+        c = ds.ec_c_temp.sel(year_stocktake=year_x-5)
     except KeyError:
         return
     t = 5
