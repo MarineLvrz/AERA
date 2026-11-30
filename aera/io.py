@@ -3,12 +3,11 @@
 from pathlib import Path
 
 import pandas as pd
-from build.lib.aera import emission_curve
 import xarray as xr
 
 
 def store_metadata(meta_file, year_x,
-                   s_ff_emission, s_total_co2_emission, s_total_ghg_emission, ec_emission_curve,
+                   s_ff_emission, s_total_co2_emission, s_total_ghg_emission, emission_curve,
                    s_temperature_anth, temperature_target_abs, temperature_target_rel
             ):
     
@@ -67,7 +66,7 @@ def store_metadata(meta_file, year_x,
     df_scalar.loc[year_x, 'temperature_target_abs'] = temperature_target_abs 
 
     # Year
-    target_year_abs = ec_emission_curve.target_year_rel + year_x
+    target_year_abs = emission_curve.target_year_rel + year_x
 
     # Budgets
     df_scalar.loc[year_x, 'ff_emission_budget'] = (
@@ -82,8 +81,8 @@ def store_metadata(meta_file, year_x,
     # Emission curve
     for col in [x for x in scalar_columns if x.startswith('ec_') and x.endswith('_temp')]:
         attribute = col[3:-5]
-        df_scalar.loc[year_x, col] = getattr(ec_emission_curve, attribute)
-    df_scalar.loc[year_x, 'reb_temp'] = ec_emission_curve.reb
+        df_scalar.loc[year_x, col] = getattr(emission_curve, attribute)
+    df_scalar.loc[year_x, 'reb_temp'] = emission_curve.reb
 
 
     # round all values except the emission curve coefficients (a, b, c, d).
