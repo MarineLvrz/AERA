@@ -176,9 +176,9 @@ def _calculate_previous_emission_slope(year_x: int, meta_file: str | Path) -> fl
         print(f" year_stocktake = {year_x - 5} not found in the dataset. Cannot calculate previous emission slope.")
         return None
     try:
-        a = ds.ec_a.sel(year_stocktake=year_x-5)
-        b = ds.ec_b.sel(year_stocktake=year_x-5)
-        c = ds.ec_c.sel(year_stocktake=year_x-5)
+        a = ds.ec_a_oa.sel(year_stocktake=year_x-5)
+        b = ds.ec_b_oa.sel(year_stocktake=year_x-5)
+        c = ds.ec_c_oa.sel(year_stocktake=year_x-5)
     # In case it tries to access a dictionary key that does not exist.
     # We expect it to occur only in 2025 when no previous stocktake exist.
     except KeyError:
