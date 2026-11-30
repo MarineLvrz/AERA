@@ -421,6 +421,9 @@ def get_adaptive_emissions(
 
     # Store data to metafile for debug and post-analysis
     io.store_metadata(
-        meta_file, temperature_target_rel, temperature_target_abs, year_x, s_temperature_anth, s_total_ghg_emission, s_total_co2_emission, s_ff_emission, ec)
+        meta_file, year_x,
+        s_ff_emission, s_total_co2_emission, s_total_ghg_emission, ec,
+        s_temperature_anth, temperature_target_abs, temperature_target_rel)
+    
 
     return s_ff_emission.loc[year1:year2]
