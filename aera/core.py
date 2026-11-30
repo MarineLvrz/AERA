@@ -559,11 +559,11 @@ def get_adaptive_emissions( # ML
 
     # Store data to metafile for debug and post-analysis
     io.store_metadata(
-        meta_file, year_x,
-        s_ff_emission, s_ec_emission, s_total_ghg_emission, ec,
-        land_sink=land_sink, ocean_sink=ocean_sink, s_atmc_growth=s_atmc_growth, s_atmc_anth=s_atmc_anth, budget_closure_residual=budget_closure_residual      
+        meta_file=meta_file, year_x=year_x,
+        s_ff_emission=s_ff_emission, s_total_co2_emission=s_ec_emission, s_total_ghg_emission=s_total_ghg_emission, emission_curve=ec,
+        land_sink=land_sink, ocean_sink=ocean_sink, s_atmc_growth=s_atmc_growth, s_atmc_anth=s_atmc_anth, budget_closure_residual=budget_closure_residual,      
         atmc_sensitivity=atmc_sensitivity, atmc_threshold=float(s_atmc_anth.loc[year_x] + reb),
-        s_omega_arag_anth, omega_arag_target_abs, omega_arag_target_rel
+        s_omega_arag_anth=s_omega_arag_anth, omega_arag_target_abs=omega_arag_target_abs, omega_arag_target_rel=omega_arag_target_rel
         )
 
 
