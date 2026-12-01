@@ -91,7 +91,7 @@ def store_metadata(meta_file, year_x,
             continue
         df_scalar[col] = df_scalar[col].map(lambda x: '%.3f' % x if pd.notna(x) else '')
     
-    df_scalar.to_csv(scalar_csv, float_format='%.17g')
+    df_scalar.to_csv(scalar_csv)
 
     # ML 07.05.2026, add emtpy column to store the string indicating which target we have chosen based on their REB
     try:
@@ -120,7 +120,7 @@ def store_metadata(meta_file, year_x,
             (year_x, year), 'temperature_anth_rel'] = (
                   s_temperature_anth.loc[year] - temperature_target_abs + temperature_target_rel)
 
-    df_timeseries.to_csv(timeseries_csv, float_format='%.17g')
+    df_timeseries.to_csv(timeseries_csv)
 
     ds_timeseries = df_timeseries.to_xarray()
     ds_scalar = df_scalar.to_xarray()
