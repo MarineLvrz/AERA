@@ -47,7 +47,7 @@ def store_metadata(meta_file, year_x,
     string_column = ['aera_target_variable'] # ML 07.05.2026
 
     try:
-        df_timeseries = pd.read_csv(timeseries_csv, index_col=[0, 1], header=0, float_precision='round_trip')
+        df_timeseries = pd.read_csv(timeseries_csv, index_col=[0, 1], header=0)
     except FileNotFoundError:
         df_timeseries = pd.DataFrame(
             columns=timeseries_columns+['year_stocktake', 'year'])
@@ -55,7 +55,7 @@ def store_metadata(meta_file, year_x,
     df_timeseries = df_timeseries.reindex(columns=timeseries_columns)
 
     try:
-        df_scalar = pd.read_csv(scalar_csv, index_col=0, header=0, float_precision='round_trip')
+        df_scalar = pd.read_csv(scalar_csv, index_col=0, header=0)
     except FileNotFoundError:
         df_scalar = pd.DataFrame(
             columns=scalar_columns+['year_stocktake'])
