@@ -89,7 +89,7 @@ def store_metadata(meta_file, year_x,
     for col in df_scalar.columns:
         if col in ['ec_a_temp', 'ec_b_temp', 'ec_c_temp', 'ec_d_temp', 'ec_a_oa', 'ec_b_oa', 'ec_c_oa', 'ec_d_oa']:
             continue
-        df_scalar[col] = df_scalar[col].map(lambda x: '%.3f' % x if pd.notna(x) else '')
+        df_scalar[col] = df_scalar[col].map(lambda x: '%.3f' % x)
     
     df_scalar.to_csv(scalar_csv)
 
