@@ -7,6 +7,7 @@ temperature at a chosen temperature target, or the
 aragonite saturation state at a chosen target.
 """
 
-from aera.core import get_adaptive_emissions, run_stocktake
+from aera.core import (
+    get_adaptive_emissions, get_adaptive_emissions_most_stringent, run_stocktake)
 from aera.targets import OmegaAragTarget, TemperatureTarget
 from aera.utils import get_base_df

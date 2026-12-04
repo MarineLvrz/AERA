@@ -132,6 +132,37 @@ Use one `meta_file` per target and keep it from one stocktake to the next:
 it stores the emission curve of each stocktake, from which the next
 stocktake continues smoothly.
 
+### Both targets: `aera.get_adaptive_emissions_most_stringent(...)`
+Runs the stocktake for both targets, each continuing its own emission
+curve from its own meta file, and selects the most stringent target: the
+one with the smaller cumulative fossil fuel emissions until five years
+after the stocktake (`ff_emission_budget_5yrs`, Pg C, rounded to three
+decimals as stored in the meta files). If both are equal, the temperature
+target is selected. The dataframe needs the columns of both targets.
+```python
+result = aera.get_adaptive_emissions_most_stringent(
+    temperature_target_rel=2.0,
+    temperature_target_type=2,
+    omega_arag_target_abs=2.9,
+    land_sink=land_sink,
+    ocean_sink=ocean_sink,
+    sink_n_years=6,
+    year_x=year_x,
+    model_start_year=1861,
+    df=df,
+    temperature_meta_file='AERA_TEMPERATURE/meta_data.nc',
+    omega_arag_meta_file='AERA_ACIDIFICATION/meta_data.nc',
+    combined_meta_file='combined_meta_data.nc',
+    # selected_target='omega_arag',  # to override the selection
+)
+result.s_ff_emission            # emissions of the selected target (Pg C / yr)
+result.selected_target          # 'temperature' or 'omega_arag'
+result.s_ff_emission_by_target  # emissions of both targets, by target name
+```
+The combined meta file holds, for every stocktake, the meta data of the
+selected target, the target-specific variables of the other target, and the
+selected target in `aera_target_variable`.
+
 ### Examples
 Two complete scripts for the temperature target, with their input data,
 are in [examples/](examples):

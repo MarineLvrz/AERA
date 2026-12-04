@@ -49,6 +49,80 @@ UNROUNDED_SCALAR_COLUMNS = ['ec_a_temp', 'ec_b_temp', 'ec_c_temp', 'ec_d_temp',
 META_CSV_FORMATS = ('temperature_branch', 'omega_arag_branch')
 
 
+# Variables of the combined meta file that are taken from the target that
+# was not selected, by selected target. All other variables come from the
+# selected target. Taken over from combine_meta_data_file.py. # ML
+COMBINED_FIELDS_FROM_OTHER_TARGET = {
+    'temperature': [
+        'omega_arag_anth', 'omega_arag_anth_rel', 'atmc_growth', 'atmc_anth',
+        'omega_arag_target_abs',
+        'ec_a_oa', 'ec_b_oa', 'ec_c_oa', 'ec_d_oa', 'ec_slope_t1_oa',
+        'ec_slope_change_oa', 'ec_curvature_oa', 'ec_target_year_rel_oa',
+        'ec_overshoot_oa', 'ec_overshoot_integral_oa', 'reb_oa',
+        'ec_reb_diff_oa', 'ec_cost_oa',
+        'land_sink', 'ocean_sink', 'atmc_sensitivity', 'atmc_threshold',
+        'budget_closure_residual'],
+    'omega_arag': [
+        'temperature_anth', 'temperature_anth_rel', 'temperature_target_abs',
+        'ec_a_temp', 'ec_b_temp', 'ec_c_temp', 'ec_d_temp', 'ec_slope_t1_temp',
+        'ec_slope_change_temp', 'ec_curvature_temp', 'ec_target_year_rel_temp',
+        'ec_overshoot_temp', 'ec_overshoot_integral_temp', 'reb_temp',
+        'ec_reb_diff_temp', 'ec_cost_temp'],
+}
+
+
+def calculate_ff_emission_budget_5yrs(s_ff_emission: pd.Series,
+                                      year_x: int) -> float:
+    """Cumulative fossil fuel emissions (Pg C) from the start of the series
+    until five years after the stocktake year. # ML 18.06.2026"""
+    return s_ff_emission.loc[:year_x+5].sum()
+
+
+def store_combined_metadata(combined_meta_file: str | Path,
+                            meta_files: dict[str, str | Path], year_x: int,
+                            selected_target: str) -> None:
+    """Append the stocktake year_x to the combined meta file.
+
+    The combined meta file has one entry per stocktake with the variables
+    of the target that was selected, plus the target-specific variables of
+    the other target (COMBINED_FIELDS_FROM_OTHER_TARGET), and the name of
+    the selected target in `aera_target_variable`. It has the layout of the
+    file written by combine_meta_data_file.py. If the file already holds
+    year_x, that entry is replaced.
+
+    Args:
+        combined_meta_file: Path to the combined meta data netCDF file.
+        meta_files: Meta file of each target, {'temperature': ...,
+            'omega_arag': ...}, as written by store_metadata for year_x.
+        year_x: Year of the stocktake.
+        selected_target: 'temperature' or 'omega_arag'.
+    """
+    meta_data_by_target = {}
+    for target_name, meta_file in meta_files.items():
+        with xr.open_dataset(meta_file, engine='netcdf4') as ds:
+            meta_data_by_target[target_name] = ds.load()
+    other_target = next(name for name in meta_files if name != selected_target)
+
+    # Lists keep the year_stocktake dimension
+    meta_data_year_x = meta_data_by_target[selected_target].sel(
+        year_stocktake=[year_x])
+    for key in COMBINED_FIELDS_FROM_OTHER_TARGET[selected_target]:
+        meta_data_year_x[key] = meta_data_by_target[other_target][key].sel(
+            year_stocktake=[year_x])
+    meta_data_year_x['aera_target_variable'] = ('year_stocktake', [selected_target])
+
+    combined_meta_file = Path(combined_meta_file)
+    if combined_meta_file.exists():
+        with xr.open_dataset(combined_meta_file, engine='netcdf4') as ds:
+            meta_data_combined = ds.load()
+        meta_data_combined = meta_data_combined.drop_sel(
+            year_stocktake=[year_x], errors='ignore')
+        meta_data_year_x = xr.concat(
+            [meta_data_combined, meta_data_year_x], dim='year_stocktake',
+            data_vars='all', join='outer')
+    meta_data_year_x.to_netcdf(combined_meta_file)
+
+
 def store_metadata(meta_file: str | Path, year_x: int, target_suffix: str,
                    s_ff_emission: pd.Series, s_total_co2_emission: pd.Series,
                    s_total_ghg_emission: pd.Series, emission_curve: EmissionCurve,
@@ -125,7 +199,7 @@ def store_metadata(meta_file: str | Path, year_x: int, target_suffix: str,
     df_scalar.loc[year_x, 'ff_emission_budget'] = (
         s_ff_emission.loc[:target_year_abs].sum())
     df_scalar.loc[year_x, 'ff_emission_budget_5yrs'] = (
-        s_ff_emission.loc[:year_x+5].sum()) # ML 18.06.2026, cumulative ff-emissions until 5 years after the stocktake year
+        calculate_ff_emission_budget_5yrs(s_ff_emission, year_x))
     df_scalar.loc[year_x, 'total_co2_emission_budget'] = (
         s_total_co2_emission.loc[:target_year_abs].sum())
     df_scalar.loc[year_x, 'total_ghg_emission_budget'] = (

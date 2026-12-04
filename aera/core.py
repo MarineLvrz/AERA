@@ -7,6 +7,8 @@ Contains the following functions:
     CO2 emissions for a temperature or an aragonite saturation state
     target. Keeps the keyword arguments of the two target branches it
     was merged from.
+- get_adaptive_emissions_most_stringent : Run the stocktake for both
+    targets and select the emissions of the most stringent one.
 - run_stocktake : The stocktake itself, for any target defined in
     `aera.targets`.
 - _calculate_previous_emission_slope : Calculate the slope at year X by
@@ -18,7 +20,7 @@ names they had in the target branches are re-exported here.
 """
 
 from pathlib import Path
-from typing import Callable
+from typing import Callable, NamedTuple
 
 import numpy as np
 import pandas as pd
@@ -117,6 +119,22 @@ def run_stocktake(
             the stocktake until ADDITIONAL_YEARS + 1 years after the target
             year.
     """
+    s_ff_emission, year1, year2 = _run_stocktake(
+        target, year_x, model_start_year, df, meta_file, reb_tolerance,
+        overshoot_tolerance)
+    return s_ff_emission.loc[year1:year2]
+
+
+def _run_stocktake(
+        target: TemperatureTarget | OmegaAragTarget, year_x: int,
+        model_start_year: int, df: pd.DataFrame, meta_file: str | Path,
+        reb_tolerance: float, overshoot_tolerance: float,
+        ) -> tuple[pd.Series, int, int]:
+    """
+    See run_stocktake. Returns the full fossil fuel emission series,
+    including the history, and the first and last year of the emissions
+    that run_stocktake returns.
+    """
     print('--------------------------------')
     print(f'AERA stocktake {year_x}, target: {target.name}')
     print('--------------------------------')
@@ -173,7 +191,7 @@ def run_stocktake(
         timeseries_target=target_metadata.timeseries_target,
         meta_csv_format=target.meta_csv_format)
 
-    return emissions.s_ff_emission.loc[year1:year2]
+    return emissions.s_ff_emission, year1, year2
 
 
 def get_adaptive_emissions(
@@ -241,8 +259,9 @@ def get_adaptive_emissions(
             parameters of the omega_arag target (ec_*_oa) describe the
             atmospheric carbon growth rate rather than the emissions.
         combined_meta_file (str or pathlib.Path, optional): Not used. Kept
-            so that the calls of the existing run scripts keep working; the
-            combined meta file is written by a separate script.
+            so that the calls of the existing run scripts keep working. To
+            run both targets and write the combined meta file, use
+            get_adaptive_emissions_most_stringent.
         temperature_target_rel (float): Temperature target relative to the
             reference period (e.g. 1.5 K).
         temperature_target_type (int): 1 or 2, see TemperatureTarget.
@@ -316,3 +335,133 @@ def get_adaptive_emissions(
         target, year_x=year_x, model_start_year=model_start_year, df=df,
         meta_file=meta_file, reb_tolerance=reb_tolerance,
         overshoot_tolerance=overshoot_tolerance)
+
+
+class MostStringentEmissions(NamedTuple):
+    """Result of get_adaptive_emissions_most_stringent."""
+    # Fossil fuel CO2 emissions of the selected target (Pg C / yr)
+    s_ff_emission: pd.Series
+    # 'temperature' or 'omega_arag'
+    selected_target: str
+    # Fossil fuel CO2 emissions of both targets (Pg C / yr), by target name
+    s_ff_emission_by_target: dict[str, pd.Series]
+
+
+def get_adaptive_emissions_most_stringent(
+        *, year_x: int, model_start_year: int, df: pd.DataFrame,
+        temperature_meta_file: str | Path, omega_arag_meta_file: str | Path,
+        combined_meta_file: str | Path,
+        # Temperature target
+        temperature_target_rel: float, temperature_target_type: int,
+        custom_anth_temperature_func: Callable | None = None,
+        # Aragonite saturation state target
+        omega_arag_target_abs: float,
+        custom_anth_omega_arag_func: Callable | None = None,
+        land_sink: float | None = None, ocean_sink: float | None = None,
+        sink_n_years: int | None = None, d_mode: str | None = None,
+        # Selection
+        selected_target: str | None = None,
+        # Emission curve
+        reb_tolerance: float = emission_curve.DEFAULT_REB_TOLERANCE,
+        overshoot_tolerance: float = emission_curve.DEFAULT_OVERSHOOT_TOLERANCE,
+        ) -> MostStringentEmissions:
+    """
+    Calculate near-future CO2 emissions for the temperature and the
+    aragonite saturation state target, and select the most stringent one.
+
+    Both stocktakes are run as with get_adaptive_emissions, each continuing
+    the emission curve from its own meta file. The most stringent target is
+    the one with the smaller cumulative fossil fuel emissions until five
+    years after the stocktake (ff_emission_budget_5yrs, rounded to three
+    decimals as stored in the meta files). As the history is the same for
+    both targets, this compares the emissions of the next five years. If
+    both are equal, the temperature target is selected. This is the
+    selection of determine_most_stringent_target_based_on_ffeb5yrs_uenv.sh.
+
+    The selected target is stored with both meta files in
+    `combined_meta_file` (see io.store_combined_metadata).
+
+    Args:
+        year_x, model_start_year, temperature_target_rel,
+            temperature_target_type, custom_anth_temperature_func,
+            omega_arag_target_abs, custom_anth_omega_arag_func, land_sink,
+            ocean_sink, sink_n_years, d_mode, reb_tolerance,
+            overshoot_tolerance: See get_adaptive_emissions.
+        df (pd.DataFrame): See get_adaptive_emissions, with the columns of
+            both targets (temperature, omega_arag and atmc_content).
+        temperature_meta_file, omega_arag_meta_file (str or pathlib.Path):
+            Meta file of each target, see `meta_file` in
+            get_adaptive_emissions. Must be different files.
+        combined_meta_file (str or pathlib.Path): Meta file with the
+            selected target of each stocktake.
+        selected_target (str, optional): 'temperature' or 'omega_arag' to
+            use the emissions of this target instead of the most stringent
+            one. Both stocktakes are still run and stored.
+
+    Returns:
+        MostStringentEmissions: The emissions of the selected target (see
+            get_adaptive_emissions for the years they cover), the name of
+            the selected target, and the emissions of both targets.
+    """
+    if selected_target not in (None, 'temperature', 'omega_arag'):
+        raise ValueError("selected_target must be 'temperature', 'omega_arag' "
+                         f'or None, got {selected_target!r}.')
+    if Path(temperature_meta_file).resolve() == Path(omega_arag_meta_file).resolve():
+        raise ValueError('The two targets need different meta files.')
+
+    omega_arag_args = {
+        'land_sink': land_sink, 'ocean_sink': ocean_sink,
+        'sink_n_years': sink_n_years, 'd_mode': d_mode}
+    targets_and_meta_files = [
+        (TemperatureTarget(
+            temperature_target_rel=temperature_target_rel,
+            temperature_target_type=temperature_target_type,
+            custom_anth_temperature_func=custom_anth_temperature_func),
+         temperature_meta_file),
+        (OmegaAragTarget(
+            omega_arag_target_abs=omega_arag_target_abs,
+            custom_anth_omega_arag_func=custom_anth_omega_arag_func,
+            **{k: v for k, v in omega_arag_args.items() if v is not None}),
+         omega_arag_meta_file),
+    ]
+
+    s_ff_emission_by_target = {}
+    ff_emission_budget_5yrs_by_target = {}
+    for target, meta_file in targets_and_meta_files:
+        # Each target gets its own copy of the input, as in separate runs
+        s_ff_emission, year1, year2 = _run_stocktake(
+            target, year_x, model_start_year, df.copy(), meta_file,
+            reb_tolerance, overshoot_tolerance)
+        s_ff_emission_by_target[target.name] = s_ff_emission.loc[year1:year2]
+        # Rounded as stored in the meta file
+        ff_emission_budget_5yrs_by_target[target.name] = float(
+            '%.3f' % io.calculate_ff_emission_budget_5yrs(s_ff_emission, year_x))
+
+    print('--------------------------------')
+    for target_name, budget in ff_emission_budget_5yrs_by_target.items():
+        print(f'ff_emission_budget_5yrs for {target_name} in year stocktake '
+              f'{year_x} [Pg C]: {budget:.3f}')
+    if selected_target is not None:
+        print(f'The target was manually selected as: {selected_target}')
+    else:
+        temperature_budget = ff_emission_budget_5yrs_by_target['temperature']
+        omega_arag_budget = ff_emission_budget_5yrs_by_target['omega_arag']
+        if np.isnan(temperature_budget) or np.isnan(omega_arag_budget):
+            raise ValueError('Impossible to determine the most stringent '
+                             'target: ff_emission_budget_5yrs is NaN.')
+        # Equal budgets: temperature, as in the bash script
+        selected_target = ('omega_arag' if omega_arag_budget < temperature_budget
+                           else 'temperature')
+        print(f'The smallest ff_emission_budget_5yrs corresponds to the '
+              f'{selected_target} target.')
+
+    io.store_combined_metadata(
+        combined_meta_file,
+        meta_files={'temperature': temperature_meta_file,
+                    'omega_arag': omega_arag_meta_file},
+        year_x=year_x, selected_target=selected_target)
+
+    return MostStringentEmissions(
+        s_ff_emission=s_ff_emission_by_target[selected_target],
+        selected_target=selected_target,
+        s_ff_emission_by_target=s_ff_emission_by_target)
