@@ -173,6 +173,13 @@ are in [examples/](examples):
 Run them with `python examples/example1.py`; the results are written to
 `examples/example1_output/`.
 
+### GFDL ESM2M run script
+[scripts/gfdl/run_aera_combined.py](scripts/gfdl/run_aera_combined.py) runs
+the stocktake of a GFDL ESM2M simulation for both targets, selects the most
+stringent one and writes its emissions into the emission file of the model
+(with `generate_emission.py`). Its header lists the arguments, the expected
+layout of the simulation directory and the files it writes.
+
 ## Contributions:
 - Jens Terhaar (jens.terhaar@unibe.ch)
 - Mathias Aschwanden (mathias.aschwanden@unibe.ch)
