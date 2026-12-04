@@ -1,7 +1,7 @@
-"""Apply AERA to observational data.
+"""Apply AERA with a temperature target to observational data.
 
 This script uses observational data (as described in Terhaar et al.,
-in review) to calculate near future fossil fuel CO2 emissions with the
+2022) to calculate near future fossil fuel CO2 emissions with the
 AERA algorithm.
 
 USAGE:
@@ -33,21 +33,18 @@ TIMESTAMP = int(time.time())
 # anthropogenic warming in 2020. If it is set to "2", the absolute
 # temperature target is calculated relative to the mean
 # temperature in the ESM between 1850 and 1900.
-TEMP_TARGET_TYPE = 1
-# Relative tempetature target: Defines how much the ESM is "allowed"
+TEMPERATURE_TARGET_TYPE = 1
+# Relative temperature target: Defines how much the ESM is "allowed"
 # to warm either relative to the observed warming in 2020
-# (TEMP_TARGET_TYPE = 1) or relative to the mean ESM temperature in
-# the period 1850-1900 (TEMP_TARGET_TYPE = 2).
-TEMP_TARGET_REL = 1.5
+# (TEMPERATURE_TARGET_TYPE = 1) or relative to the mean ESM temperature in
+# the period 1850-1900 (TEMPERATURE_TARGET_TYPE = 2).
+TEMPERATURE_TARGET_REL = 1.5
 # Year X: Defines the stocktake year we are currently at.
 YEAR_X = 2020
 # Model start year: Defines in which year the ESM historical run
 # starts. In this observational-based example it's the just
 # the first year for which data is available.
 MODEL_START_YEAR = 1765
-# Model CO2 preindustrial: Defines the preindustrial CO2 concentration
-# in units of ppm in the ESM.
-MODEL_CO2_PREINDUSTRIAL = 278.05
 
 # NonCO2 radiative forcing and emission data from RCP/SSP databases 
 # (derived as total-CO2 RF) or from IPCC data (IPCC, 2013: Annex II: 
@@ -68,7 +65,7 @@ temp_file = (
 ff_emission_file = example_data_dir / 'co2_ff_GCP_plus_NDC_v1.dat'
 
 # Non-CO2 emissions as CO2-fe calculated from non-CO2 radiative
-# forcing as described in Terhaar et al. (in review)
+# forcing as described in Terhaar et al. (2022)
 if NON_CO2_DATA_SOURCE == 'RCPSSP':
     non_co2_emission_file = example_data_dir / 'nonco2_emis_ssp126_v2.dat'
 elif NON_CO2_DATA_SOURCE == 'IPCC':
@@ -93,7 +90,7 @@ def _log_overwrite(f, col_name):
 def _load_dat_df(f, column_names, **read_table_kwargs):
     """Function for reading *.dat files."""
     read_table_kwargs1 = dict(
-            header=None, index_col=0, delim_whitespace=True)
+            header=None, index_col=0, sep=r'\s+')
     read_table_kwargs1.update(read_table_kwargs)
     df = pd.read_table(f, **read_table_kwargs1)
     df.columns = column_names
@@ -124,8 +121,8 @@ temperature = temperature-np.nanmean(temperature)
 # temperature (it doesnt matter for the algorithm whether 
 # this value is 100% correct)
 temperature = temperature+288.15
-_log_overwrite(temp_file, 'temp')
-df['temp'].loc[1850:YEAR_X] = temperature
+_log_overwrite(temp_file, 'temperature')
+df.loc[1850:YEAR_X, 'temperature'] = temperature
 
 # CO2 emissions time series
 _log_overwrite(ff_emission_file, 'ff_emission')
@@ -136,7 +133,6 @@ _log_overwrite(non_co2_emission_file, 'non_co2_emission')
 df.update(
     _load_dat_df(
         non_co2_emission_file, ['non_co2_emission'],
-        delim_whitespace=True,
         )
     )
 
@@ -146,13 +142,12 @@ _log_overwrite(lu_emission_file, 'lu_emission')
 df.update(
     _load_dat_df(
         lu_emission_file, ['lu_emission'],
-        delim_whitespace=True,
         )
     )
 
 s_emission = aera.get_adaptive_emissions(
-    temp_target_rel=TEMP_TARGET_REL,
-    temp_target_type=TEMP_TARGET_TYPE,
+    temperature_target_rel=TEMPERATURE_TARGET_REL,
+    temperature_target_type=TEMPERATURE_TARGET_TYPE,
     year_x=YEAR_X,
     model_start_year=MODEL_START_YEAR,
     df=df,
@@ -167,8 +162,8 @@ output_file = OUTPUT_DIRECTORY / f'future_emissions_example2_{TIMESTAMP}.csv'
 s_emission.to_csv(output_file)
 
 print(f'[DEBUG] YEAR_X: {YEAR_X}')
-print(f'[DEBUG] TEMP_TARGET_REL: {TEMP_TARGET_REL}')
-print(f'[DEBUG] TEMP_TARGET_TYPE: {TEMP_TARGET_TYPE}')
+print(f'[DEBUG] TEMPERATURE_TARGET_REL: {TEMPERATURE_TARGET_REL}')
+print(f'[DEBUG] TEMPERATURE_TARGET_TYPE: {TEMPERATURE_TARGET_TYPE}')
 print('[DEBUG] df', df.loc[1980:2025])
 print('[DEBUG] Calculated the following future CO2 emissions: ')
 print('[DEBUG]', s_emission)

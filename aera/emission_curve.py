@@ -1,9 +1,9 @@
 """
-Defintion of the EmissionCurve class.
+Definition of the EmissionCurve class.
 
 The EmissionCurve class represents a cubic emission curve and
 offers the access to several properties of such a cubic emission
-curve like (see below for the defintions of these quantities):
+curve like (see below for the definitions of these quantities):
 - the integral of the emission curve,
 - the overshoot integral of the emission curve,
 - the maximum annual overshoot of the emission curve,
@@ -19,7 +19,7 @@ The optimal future emission curve is characterized as follows:
 - The integral of the emission curve from "year X"
    to "target year" is approx. equal (as close as possible)
    to the remaining emission budget (REB).
-- The exceedence emissions are as small as possible.
+- The exceedance emissions are as small as possible.
 """
 
 from __future__ import annotations
@@ -119,7 +119,7 @@ class EmissionCurve:
     @property
     def overshoot_integral(self) -> float | npt.NDArray[np.float64]:
         """
-        Calculate the integrated exceedence emissions (the ones that
+        Calculate the integrated exceedance emissions (the ones that
         lead to an overshoot or undershoot) from t=0 to
         t=target_year_rel.
         """
@@ -131,12 +131,12 @@ class EmissionCurve:
 
     @property
     def slope_t1(self) -> float | npt.NDArray[np.float64]:
-        """Slope of the curve at year X."""
+        """Slope of the curve over the first year after year X, E(1) - E(0)."""
         return self.get_values(t=1) - self.get_values(t=0)
 
     @property
     def slope_change(self) -> float | npt.NDArray[np.float64]:
-        """Difference to slope right now."""
+        """Difference between `c` and the starting guess of the search (slope_t0)."""
         return self.c - self.slope_t0
 
     @property
@@ -175,10 +175,10 @@ class EmissionCurve:
         First, all curves that do not match the REB within
         ±`reb_tolerance` (default 5 Pg C) are excluded by attributing a
         cost of the order of 1e7
-        Second, all curves that have exceedence emissions above
+        Second, all curves that have exceedance emissions above
         ±`overshoot_tolerance` (default 10 Pg C) are excluded by
         attributing a cost of the order of 1e3
-        Among the remaining curves, the one with the smalles curvature
+        Among the remaining curves, the one with the smallest curvature
         is chosen.
 
         Within the REB window the curvature term alone decides, and the
@@ -258,10 +258,10 @@ class EmissionCurve:
         2nd derivative of the emission curve at every time t.
 
         Args:
-            t (array-like): Times for which the second derviative
+            t (array-like): Times for which the second derivative
                 should be calculated.
         Returns:
-            deriv2 (array-like): List of second derviatives.
+            deriv2 (array-like): List of second derivatives.
         """
         t = self.get_t_values(t)
 
@@ -295,7 +295,7 @@ class EmissionCurve:
         - The integral of the emission curve from year_x
            to target year is approx. equal (as close as possible)
            to the remaining emission budget (REB).
-        - The exceedence emissions are as small as possible
+        - The exceedance emissions are as small as possible
 
         Args:
             s_fitted_carbon_flux (pd.Series): Carbon flux timeseries that
@@ -316,7 +316,7 @@ class EmissionCurve:
             previous_slope (float, optional): Slope of the curve of the
                 previous stocktake, evaluated at year_x.
             d_heuristic (float, optional): Value used in place of `d` when
-                deriving the minimum and maximum polynom length below.
+                deriving the minimum and maximum polynomial length below.
                 Those two rules were calibrated on `d` being the total CO2
                 emissions, so when the curve is fitted on a quantity of a
                 different magnitude (e.g. the atmospheric carbon growth
@@ -326,7 +326,7 @@ class EmissionCurve:
             reb_tolerance (float, optional): Allowed deviation of the curve
                 integral from `reb`, in Pg C. Default 5 Pg C, the value of the
                 original AERA. # UHE
-            overshoot_tolerance (float, optional): Allowed exceedence
+            overshoot_tolerance (float, optional): Allowed exceedance
                 emissions (overshoot integral), in Pg C. Default 10 Pg C,
                 the value of the original AERA. # UHE
         Returns:
@@ -360,7 +360,7 @@ class EmissionCurve:
         # The maximum length is 150 years but can be extended for
         # targets far away to avoid an increase in present-day
         # emissions to get faster to the target. Thus, the
-        # polynom length is extended by one year for each 5 Pg C that
+        # polynomial length is extended by one year for each 5 Pg C that
         # exceed 500 Pg C.
 
         reb_tmp = cp.deepcopy(reb)
@@ -375,14 +375,14 @@ class EmissionCurve:
         # Note: when the curve is fitted on the atmospheric carbon growth
         # rate, `reb` is the remaining *atmospheric* carbon budget, which is
         # roughly the airborne fraction (~0.45) times the emission-space REB.
-        # This 500 Pg C threshold therefore starts to extend the polynom at a
+        # This 500 Pg C threshold therefore starts to extend the polynomial at a
         # correspondingly larger distance to the target. # UHE
         reb_tmp = reb_tmp - 500
 
         if reb_tmp < 0:
             reb_tmp = 0
 
-        # Variable length of polynom dependend on present day emissions
+        # Variable length of polynomial dependent on present day emissions
         target_year_rel_max = int(150 + reb_tmp/5.0)
         target_year_rel_min = int(5 + (((100-(d_tmp**2))/100.) * 45))
 

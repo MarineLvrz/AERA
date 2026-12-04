@@ -21,6 +21,7 @@ class FluxConfig:
     area_dir: str       # e.g., "ocean" or "atmos"
     area_file: str      # e.g., "ocean_month" or "land_month"
     area_var: str       # e.g., "area_t" or "area"
+    # Not used by any sink; LandSink has its own numeric time_conversion. # UHE
     time_conversion: str = "monthly"  # "monthly", "yearly", "seconds"
     mask_dir: Optional[str] = None
     mask_vars: Optional[dict] = None  # e.g., {'land': 'land_mask', 'lake': 'frac_lake'}
@@ -47,7 +48,7 @@ class CO2SinkTerms(ABC):
         self.lon_var = longitude_var
         self.time_var = time_var
 
-        assert function.lower() in ("mean", "sum"), "Function must be eihter mean or sum"
+        assert function.lower() in ("mean", "sum"), "Function must be either mean or sum"
         self.mean = function.lower() == "mean"
 
         assert file_layout.lower() in ("component", "year"), (
@@ -146,17 +147,20 @@ class CO2SinkTerms(ABC):
             field: DataArray with flux in kg C per grid cell per time step
 
         Returns:
-            Total sink in PgC over the selected period
+            With function='mean': mean annual sink over the selected
+            years, in Pg C / yr. With function='sum': total sink over the
+            selected period, in Pg C. # UHE
         """
 
-        # cumulative kg C over the period
+        # 'mean': sum each year (kg C / yr), then average over the years;
+        # 'sum': total over the whole period (kg C)
         if self.mean:
             sink_term = field.groupby("time.year").sum(
                 dim=self.time_var).sum(dim=(self.lat_var, self.lon_var)).mean(dim="year")
         else:
             sink_term = field.sum(dim=(self.time_var, self.lat_var, self.lon_var))
 
-        # PgC over the selected period
+        # kg C -> Pg C
         sink_term_pgC = sink_term*1e-12
 
         return float(sink_term_pgC.compute().values)
@@ -198,12 +202,14 @@ class LandSink(CO2SinkTerms):
     def __init__(self, flux_formula: Callable[[xr.Dataset], xr.DataArray],
                  time_conversion: float = 1/(365*24*3600),
                  mask_file_dir: str = "atmos",
-                 mask_file_pattern: str = None,
+                 mask_file_pattern: str | None = None,
                  **kwargs):
         """
         Args:
             flux_formula: Function that takes Dataset and returns flux in kg C m-2 time-1
-            time_conversion: Factor to convert to per-second (if needed)
+            time_conversion: Factor to convert the result of flux_formula
+                to per second. The default, 1/(365*24*3600), assumes that
+                the land fluxes are given per year. # UHE
             mask_file_dir: Directory containing mask file
             mask_file_pattern: Pattern for mask file name
         """
@@ -256,11 +262,14 @@ def calculate_total_sink(work_dir: str, current_year: int, function: str = 'mean
                          period: int = 5,
                          file_layout: str = 'year') -> tuple[float, float, float]:
     """
-    Calculate total CO2 sink from ocean and land components based on the last 5 years of data.
+    Calculate the total CO2 sink from the ocean and land components over
+    the `period` years before `current_year`, i.e. from
+    current_year - period to current_year - 1. # UHE
 
     Args:
         work_dir: Directory containing model output data
-        current_year: The year for which to calculate the sink
+        current_year: The year for which to calculate the sink (not
+            included in the averaging period)
         function: 'mean' or 'sum' to determine how to aggregate over time
         period: Number of years to consider for the sink calculation (default is 5)
         file_layout: Directory layout of the model output, either 'year'
@@ -271,9 +280,10 @@ def calculate_total_sink(work_dir: str, current_year: int, function: str = 'mean
 
     Returns:
         A tuple containing:
-        - total_sink: Total CO2 sink (ocean + land) in PgC
-        - ocean_sink: Ocean CO2 sink in PgC
-        - land_sink: Land CO2 sink in PgC
+        - total_sink: Total CO2 sink (ocean + land)
+        - ocean_sink: Ocean CO2 sink
+        - land_sink: Land CO2 sink
+        in Pg C / yr for function='mean', in Pg C for function='sum'. # UHE
 
     Note:
         This function assumes that the model output files are named according to the pattern:
@@ -284,8 +294,9 @@ def calculate_total_sink(work_dir: str, current_year: int, function: str = 'mean
         names may need to be adjusted in the respective configuration.
     """
 
-    # get the past 5 years of data for the sink calculation
-    period = 0 if period < 1 else period
+    # get the past `period` years of data for the sink calculation
+    if period < 1:
+        raise ValueError(f'period must be at least 1 year, got {period}') # UHE
     years = np.arange(current_year - period, current_year).tolist()
 
     # Ocean configuration

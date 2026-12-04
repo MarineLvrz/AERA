@@ -1,9 +1,4 @@
-"""Basic AERA run script.
-
--> For a template of an AERA run script (which can be adapted
-and then coupled to an ESM simulation to continually calculate 
-fossil fuel CO2 emission every five years)
-see ../templates/template1.py.
+"""Basic AERA run script for a temperature target.
 
 This script is an example that uses model output from the Bern3D 
 model and calculates future CO2 emissions using the AERA algorithm
@@ -37,12 +32,12 @@ TIMESTAMP = int(time.time())
 # anthropogenic warming in 2020. If it is set to "2", the absolute
 # temperature target is calculated relative to the mean simulated
 # temperature in the model between 1850 and 1900.
-TEMP_TARGET_TYPE = 1
-# Relative tempetature target: Defines how much the ESM is "allowed"
+TEMPERATURE_TARGET_TYPE = 1
+# Relative temperature target: Defines how much the ESM is "allowed"
 # to warm either relative to the observed warming in 2020
-# (TEMP_TARGET_TYPE = 1) or relative to the mean ESM temperature in
-# the period 1850-1900 (TEMP_TARGET_TYPE = 2).
-TEMP_TARGET_REL = 1.5
+# (TEMPERATURE_TARGET_TYPE = 1) or relative to the mean ESM temperature in
+# the period 1850-1900 (TEMPERATURE_TARGET_TYPE = 2).
+TEMPERATURE_TARGET_REL = 1.5
 # Year X: Defines the stocktake year we are currently at.
 YEAR_X = 2025
 # Model start year: Defines in which year the ESM historical run
@@ -79,7 +74,7 @@ def _log_overwrite(f, col_name):
 def _load_dat_df(f, column_names, **read_table_kwargs):
     """Function for reading *.dat files."""
     read_table_kwargs1 = dict(
-            header=None, index_col=0, delim_whitespace=True)
+            header=None, index_col=0, sep=r'\s+')
     read_table_kwargs1.update(read_table_kwargs)
     df = pd.read_table(f, **read_table_kwargs1)
     df.columns = column_names
@@ -95,7 +90,7 @@ temperature = ds.variables['ATMT_ALTI'][:].filled(np.nan)
 idx = YEAR_X-2025
 if idx == 0:
     idx = None
-df['temp'].loc[1765:YEAR_X] = temperature[:idx]
+df.loc[1765:YEAR_X, 'temperature'] = temperature[:idx]
 
 # CO2 fossil fuel emissions time series
 ds = netCDF4.Dataset(model_output_file, 'r')
@@ -103,14 +98,13 @@ ff_emis_bern3d = ds.variables['co2emis'][:].filled(np.nan)
 idx = YEAR_X-2025
 if idx == 0:
     idx = None
-df['ff_emission'].loc[1765:YEAR_X] = ff_emis_bern3d[:idx]
+df.loc[1765:YEAR_X, 'ff_emission'] = ff_emis_bern3d[:idx]
 
 # Non-CO2 emissions time series
 _log_overwrite(non_co2_emission_file, 'non_co2_emission')
 df.update(
     _load_dat_df(
         non_co2_emission_file, ['non_co2_emission'],
-        delim_whitespace=True,
         )
     )
 
@@ -119,7 +113,6 @@ _log_overwrite(lu_emission_file, 'lu_emission')
 df.update(
     _load_dat_df(
         lu_emission_file, ['lu_emission'],
-        delim_whitespace=True,
         )
     )
 
@@ -127,8 +120,8 @@ df.update(
 # For further information what parameters must be provided see
 # the docstring of the function `get_adaptive_emissions`.
 s_emission = aera.get_adaptive_emissions(
-    temp_target_rel=TEMP_TARGET_REL,
-    temp_target_type=TEMP_TARGET_TYPE,
+    temperature_target_rel=TEMPERATURE_TARGET_REL,
+    temperature_target_type=TEMPERATURE_TARGET_TYPE,
     year_x=YEAR_X,
     model_start_year=MODEL_START_YEAR,
     df=df,
@@ -143,8 +136,8 @@ output_file = OUTPUT_DIRECTORY / f'future_emissions_example1_{TIMESTAMP}.csv'
 s_emission.to_csv(output_file)
 
 print(f'[DEBUG] YEAR_X: {YEAR_X}')
-print(f'[DEBUG] TEMP_TARGET_REL: {TEMP_TARGET_REL}')
-print(f'[DEBUG] TEMP_TARGET_TYPE: {TEMP_TARGET_TYPE}')
+print(f'[DEBUG] TEMPERATURE_TARGET_REL: {TEMPERATURE_TARGET_REL}')
+print(f'[DEBUG] TEMPERATURE_TARGET_TYPE: {TEMPERATURE_TARGET_TYPE}')
 print('[DEBUG] df', df.loc[1980:2025])
 print('[DEBUG] Calculated the following future emissions: ')
 print('[DEBUG]', s_emission)

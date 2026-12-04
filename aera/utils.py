@@ -3,7 +3,7 @@ Utility functions.
 
 Contains the following important functions:
 - validate_df : Used to check if an end-user given pandas.DataFrame
-    contains all the neccessary data and is correctly formatted.
+    contains all the necessary data and is correctly formatted.
 - _load_dat_df: Allows to read and assign prescribed input data.
 - get_base_df : A helper function that facilitates the creation of
     the pandas.DataFrame instance which is needed by
@@ -18,13 +18,18 @@ import pandas as pd
 import aera
 
 
+# First year of the dataframe returned by get_base_df.
 MIN_YEAR = 1751
+# Last year until which the prescribed land use and non-CO2 emissions must
+# be available (see validate_df). The dataframe returned by get_base_df
+# extends further, until LAST_YEAR_BASE_DF. # UHE
 MAX_YEAR = 2300
+LAST_YEAR_BASE_DF = 2499
 
 
 def validate_df(df, year_x, model_start_year, observed_columns=()): # ML
     """
-    Validate whether all neccessary data is contained in `df`.
+    Validate whether all necessary data is contained in `df`.
     Args:
         df (pandas.DataFrame): Template dataframe which can be
             filled with data and then used for the call to
@@ -62,21 +67,24 @@ def validate_df(df, year_x, model_start_year, observed_columns=()): # ML
             missing_years_idx = np.argwhere(~np.isin(years, col.index.values))
             missing_years = years[missing_years_idx].flatten()
             raise ValueError(
-                f'Neccessary data in column {col_name} is missing.\n'
+                f'Necessary data in column {col_name} is missing.\n'
                 'Data for the following years is missing but must be'
                 f' available:\n {missing_years}.')
 
 
-def _load_dat_df(f, column_names, delim_whitespace=False):
+def _load_dat_df(f, column_names):
     """
-    Allows to read and assign prescribed input data.
+    Read a prescribed input time series.
+
+    The files have two whitespace-separated columns, year and value. Years
+    are stored as mid-year (e.g. 1750.5) and truncated to the integer year.
+    Missing years are filled by linear interpolation.
+
     Args:
-        f (?): file containing the time series
-        column_names (string): name of the column
-        delim_whitespace (bool): False by default
+        f (str or pathlib.Path): File containing the time series.
+        column_names (list[str]): Name of the value column.
     Returns:
-        df (pandas.DataFrame): Template dataframe which can be
-            filled with data.
+        df (pandas.DataFrame): Time series indexed by integer year.
     """
     df = pd.read_table(
         f, header=None, index_col=0, sep=r"\s+") # ML
@@ -95,14 +103,25 @@ def get_base_df(
     """
     Return dataframe which is used by get_adaptive_emissions.
 
-    The dataframe contains non-CO2 emission and land use emission 
-    data provided by Terhaar et al. (2022). This data is contained 
-    in the `aera` module and can be found within the official 
-    repository.
+    The dataframe is prefilled with the following data, contained in
+    the `data` directory of the `aera` package (see data/README.md):
+    - non_co2_emission: SSP1-2.6 non-CO2 emissions in CO2-fe
+      (nonco2_emis_ssp126_v3.dat), in Pg C / yr.
+    - lu_emission: Bern3D land use emissions, smoothed and scaled to
+      the Global Carbon Project 2025 update
+      (co2_luc_bern3d_smooth_scaled_to_GCP_update_20260921.dat), in
+      Pg C / yr.
+    - ff_emission: historical fossil fuel emissions of the Global
+      Carbon Project 2025 update until 2025
+      (co2_ff_GCP_update_20260921.dat), in Pg C / yr.
+    - atmc_content: atmospheric carbon content derived from the
+      historical ensemble members, 1861-2025
+      (atmos_C_content_202600708.dat), in Pg C.
+    The dataframe covers the years MIN_YEAR to LAST_YEAR_BASE_DF.
 
     Note: The returned pandas.DataFrame cannot be passed to
     `aera.core.get_adaptive_emissions` directly!
-    The following steps are still neccessary before calling
+    The following steps are still necessary before calling
     `get_adaptive_emissions`:
     - For the temperature target: fill "temperature" column with
       temperature data from the model (in K).
@@ -120,20 +139,18 @@ def get_base_df(
       and "non_co2_emission" columns, please overwrite the
       prefilled 'standard' data
 
-    Args:
     Returns:
         df (pandas.DataFrame): Template dataframe which can be
             filled with data and then used for the call to
             `aera.get_adaptive_emissions`.
     """
-    data_dir = Path(aera.__file__).parent / 'data' # Location where this file was installed as part of AERA package. Take the parent file and go into data.
+    # Data directory of the installed aera package
+    data_dir = Path(aera.__file__).parent / 'data'
     non_co2_emission_file = data_dir / 'nonco2_emis_ssp126_v3.dat'
-    #lu_emission_file = data_dir / 'lu_emis_ssp126_bern3d_adj_GCB2020_v1.dat'
-    lu_emission_file = data_dir / 'co2_luc_bern3d_smooth_scaled_to_GCP_update_20260921.dat' # ML 21.09.2026, Update GCP2025 
-    #ff_emission_file = data_dir / 'co2_ff_GCP_plus_NDC_v1.dat'
+    lu_emission_file = data_dir / 'co2_luc_bern3d_smooth_scaled_to_GCP_update_20260921.dat' # ML 21.09.2026, Update GCP2025
     ff_emission_file = data_dir / 'co2_ff_GCP_update_20260921.dat' # ML 21.09.2026, Update GCP2025
     atmos_c_content_file = data_dir / 'atmos_C_content_202600708.dat' # UHE: Derived atmospheric C content in PgC from historical ensemble members (1861-2025)
-    
+
     print(f'Use the following non-CO2 emission file: {non_co2_emission_file}')
     print(f'Use the following land use emission file: {lu_emission_file}')
     print(f'Use the following historical fossil fuel CO2 emission '
@@ -145,19 +162,19 @@ def get_base_df(
     
     # Read and assign prescribed input data
     df_non_co2_emission = _load_dat_df(
-        non_co2_emission_file, ['non_co2_emission'], delim_whitespace=True)
+        non_co2_emission_file, ['non_co2_emission'])
     df_list.append(df_non_co2_emission)
 
     df_ff_emission = _load_dat_df(
-        ff_emission_file, ['ff_emission'], delim_whitespace=True)
+        ff_emission_file, ['ff_emission'])
     df_list.append(df_ff_emission)
 
     df_lu_emission = _load_dat_df(
-        lu_emission_file, ['lu_emission'], delim_whitespace=True)
+        lu_emission_file, ['lu_emission'])
     df_list.append(df_lu_emission)
     
     df_c_content = _load_dat_df(
-        atmos_c_content_file, ['atmc_content'], delim_whitespace=True)
+        atmos_c_content_file, ['atmc_content'])
     df_list.append(df_c_content)
 
     df = pd.concat(df_list, axis=1)
@@ -173,4 +190,4 @@ def get_base_df(
     df = df[['non_co2_emission', 'lu_emission', 'ff_emission',
              'temperature', 'atmc_content', 'omega_arag']] # ML
 
-    return df.loc[MIN_YEAR:2499]
+    return df.loc[MIN_YEAR:LAST_YEAR_BASE_DF]
