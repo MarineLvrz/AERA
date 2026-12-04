@@ -22,10 +22,10 @@ MIN_YEAR = 1751
 MAX_YEAR = 2300
 
 
-def validate_df(df, year_x, model_start_year): # ML
+def validate_df(df, year_x, model_start_year, observed_columns=()): # ML
     """
     Validate whether all neccessary data is contained in `df`.
-    Args: 
+    Args:
         df (pandas.DataFrame): Template dataframe which can be
             filled with data and then used for the call to
             `aera.get_adaptive_emissions`.
@@ -33,6 +33,12 @@ def validate_df(df, year_x, model_start_year): # ML
         model_start_year (int): Year in which the historical
             simulation (pre-cursor for the adaptive scenario
             simulation) was started.
+        observed_columns (iterable of str): Columns diagnosed from the
+            model that the chosen target needs, e.g. ('temperature',)
+            or ('omega_arag', 'atmc_content'). They must be available
+            from model_start_year until year_x. The columns of the other
+            targets are not checked, because they are expected to be
+            empty. # UHE
     """
 
     model_start_year = max(1850, model_start_year)
@@ -41,15 +47,15 @@ def validate_df(df, year_x, model_start_year): # ML
             'The historical run is too short for this algorithm.')
 
     col_years_dict = {
-        'omega_arag': np.arange(model_start_year, year_x+1),
         'ff_emission': np.arange(model_start_year, year_x+1),
         'lu_emission': np.arange(model_start_year, MAX_YEAR+1),
         'non_co2_emission': np.arange(model_start_year, MAX_YEAR+1),
-        # The atmospheric carbon content is a diagnosed model output (like
-        # omega_arag), not a prescribed scenario, so it can only be available
-        # up to the year of the stocktake. # UHE
-        'atmc_content': np.arange(model_start_year, year_x+1),
         }
+    # Model output (temperature, omega_arag, atmospheric carbon content)
+    # is not a prescribed scenario, so it can only be available up to the
+    # year of the stocktake. # UHE
+    for col_name in observed_columns:
+        col_years_dict[col_name] = np.arange(model_start_year, year_x+1)
     for col_name, years in col_years_dict.items():
         col = df[col_name].dropna()
         if not np.all(np.isin(years, col.index.values)):
@@ -98,9 +104,11 @@ def get_base_df(
     `aera.core.get_adaptive_emissions` directly!
     The following steps are still neccessary before calling
     `get_adaptive_emissions`:
-    - Fill "omega_arag" column with aragonite saturation state
-     data from the model.
-    - Fill "atmc_content" column with the atmospheric carbon
+    - For the temperature target: fill "temperature" column with
+      temperature data from the model (in K).
+    - For the omega_arag target: fill "omega_arag" column with
+      aragonite saturation state data from the model, and the
+      "atmc_content" column with the atmospheric carbon
       content diagnosed from the model (in Pg C), from the
       model start year until the year of the stocktake. The
       prefilled data is only the pre-AERA historical estimate
@@ -155,13 +163,14 @@ def get_base_df(
     df = pd.concat(df_list, axis=1)
 
     # Take into account timesteps that are not assigned to any prescribed input data
+    df['temperature'] = np.nan                     # ML
     df['omega_arag'] = np.nan                      # ML
     df.loc[2026:, 'ff_emission'] = np.nan      # ML
     df.loc[:1849, 'lu_emission'] = np.nan      # ML
     df.loc[:1849, 'non_co2_emission'] = np.nan # ML
     df.index.name = 'year'
     # Reorder columns
-    df = df[['non_co2_emission', 'lu_emission', 
-             'ff_emission', 'atmc_content', 'omega_arag']] # ML
+    df = df[['non_co2_emission', 'lu_emission', 'ff_emission',
+             'temperature', 'atmc_content', 'omega_arag']] # ML
 
     return df.loc[MIN_YEAR:2499]

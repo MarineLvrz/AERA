@@ -281,7 +281,7 @@ class EmissionCurve:
 
     @classmethod # ML
     def get_cheapest_curve(
-            cls, s_total_co2_emission: pd.Series, year_x: int,
+            cls, s_fitted_carbon_flux: pd.Series, year_x: int,
             reb: float, slope_tm1: float, previous_slope: float | None = None,
             d_heuristic: float | None = None,
             reb_tolerance: float = DEFAULT_REB_TOLERANCE,
@@ -298,19 +298,23 @@ class EmissionCurve:
         - The exceedence emissions are as small as possible
 
         Args:
-            cls (Python class):
-            s_total_co2_emission (pd.Series): Timeseries that the curve
-                continues. In the acidification version of the AERA this
-                is the atmospheric carbon growth rate (in Pg C / yr), not
-                the emissions themselves. # UHE
+            s_fitted_carbon_flux (pd.Series): Carbon flux timeseries that
+                the curve continues, in Pg C / yr. Its value in year_x is
+                `d`. For the temperature target this is the total CO2-fe
+                emission (ff + lu + non-CO2, `s_total_ghg_emission`), for
+                the omega_arag target the atmospheric carbon growth rate
+                (`s_atmc_growth`).
             year_x (int): Current year in which the emissions for the next
                 five years should be calculated.
-            reb (float): Remaining budget until the acidity target is
-                reached in Pg C. In the acidification version of the AERA
-                this is the remaining *atmospheric* carbon budget. # UHE
-            slope_tm1 (float): Slope of emission curve in year_x-1
-                previous_slope (float): Slope of the curve estimated by the
-                previous stocktake
+            reb (float): Remaining budget until the target is reached, in
+                Pg C: a CO2-fe emission budget for the temperature target,
+                an atmospheric carbon budget for the omega_arag target.
+            slope_tm1 (float): Recent slope of `s_fitted_carbon_flux` at
+                year_x, in Pg C / yr2. Starting guess for `c` when there is
+                no previous stocktake, and reference of the curvature term
+                of the cost.
+            previous_slope (float, optional): Slope of the curve of the
+                previous stocktake, evaluated at year_x.
             d_heuristic (float, optional): Value used in place of `d` when
                 deriving the minimum and maximum polynom length below.
                 Those two rules were calibrated on `d` being the total CO2
@@ -346,16 +350,16 @@ class EmissionCurve:
             c0 = slope_tm1
 
         # d is the present day emissions
-        d = s_total_co2_emission.loc[year_x]
+        d = s_fitted_carbon_flux.loc[year_x]
 
         # The future emission curve needs to be at least 5 years long.
-        # When the acidity target is almost reached and emissions
+        # When the target is almost reached and emissions
         # are small, the minimum length is increased to avoid overly
         # strong reactions to decadal or interannual variability that
-        # may look like an anthropogenic trend in acidification.
-        # The maximum length is 150 years but can be extended for high
-        # acidity targets to avoid an increase in present-day
-        # emissions to get faster to these acidity levels. Thus, the
+        # may look like an anthropogenic trend.
+        # The maximum length is 150 years but can be extended for
+        # targets far away to avoid an increase in present-day
+        # emissions to get faster to the target. Thus, the
         # polynom length is extended by one year for each 5 Pg C that
         # exceed 500 Pg C.
 
@@ -372,7 +376,7 @@ class EmissionCurve:
         # rate, `reb` is the remaining *atmospheric* carbon budget, which is
         # roughly the airborne fraction (~0.45) times the emission-space REB.
         # This 500 Pg C threshold therefore starts to extend the polynom at a
-        # correspondingly higher acidity target than it used to. # UHE
+        # correspondingly larger distance to the target. # UHE
         reb_tmp = reb_tmp - 500
 
         if reb_tmp < 0:
