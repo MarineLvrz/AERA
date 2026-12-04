@@ -271,7 +271,9 @@ def calculate_remaining_emission_budget(
 
 def get_adaptive_emissions(
         temperature_target_rel, temperature_target_type, year_x,
-        model_start_year, df, meta_file, combined_meta_file, costum_anth_temperature_func=None):
+        model_start_year, df, meta_file, combined_meta_file, costum_anth_temperature_func=None,
+        reb_tolerance=emission_curve.DEFAULT_REB_TOLERANCE,
+        overshoot_tolerance=emission_curve.DEFAULT_OVERSHOOT_TOLERANCE):
     """Calculate "optimal" near-future CO2 emissions.
 
     A full time series with CO2 emissions is returned, but only the next
@@ -323,6 +325,13 @@ def get_adaptive_emissions(
             the given `year_x` (in the calculation of the
             anthropogenic temperature of the year 2020, "2020" is
             given instead of `year_x`).
+        reb_tolerance (float, optional): Allowed deviation of the curve
+            integral from the remaining emission budget, in Pg C. The
+            selected curve tends to sit at the upper edge of this window.
+            Default 5 Pg C, the value of the original AERA. # UHE
+        overshoot_tolerance (float, optional): Allowed overshoot integral
+            of the curve, in Pg C. Default 10 Pg C, the value of the
+            original AERA. # UHE
 
     Returns:
         s_ff_emission (pd.Series): Annual globally integrated fossil fuel
@@ -387,7 +396,9 @@ def get_adaptive_emissions(
 
     # Calculate the future emission curves
     ec = emission_curve.EmissionCurve.get_cheapest_curve(
-        s_total_ghg_emission, year_x, reb, slope_tm1, previous_slope)
+        s_total_ghg_emission, year_x, reb, slope_tm1, previous_slope,
+        reb_tolerance=reb_tolerance,
+        overshoot_tolerance=overshoot_tolerance) # UHE
 
     # ML, 24.04.26 we remove 'temperature_target_rel,' that is useless and not supported
     # anymore with the new implementation of get_cheapest_curve 

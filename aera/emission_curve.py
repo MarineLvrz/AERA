@@ -30,6 +30,13 @@ import numpy as np
 import numpy.typing as npt
 import pandas as pd
 
+# Tolerances of the cost function, in Pg C. These are the values of the
+# original AERA (Terhaar et al., 2022), calibrated for a remaining emission
+# budget of several hundred Pg C. They are the defaults everywhere, so that
+# results stay identical unless a caller explicitly passes other values. # UHE
+DEFAULT_REB_TOLERANCE = 5.0
+DEFAULT_OVERSHOOT_TOLERANCE = 10.0
+
 @dataclasses.dataclass
 class EmissionCurve:
     """
@@ -42,6 +49,9 @@ class EmissionCurve:
 
     with t as the number of years after the stocktake, and free
     parameters `a`, `b`, `c`, and `d`.
+
+    `reb_tolerance` and `overshoot_tolerance` (in Pg C) are the
+    thresholds used by `cost`, see there. # UHE
     """
     target_year_rel: int | npt.NDArray[np.int64]
     c: float | npt.NDArray[np.float64]
@@ -50,8 +60,14 @@ class EmissionCurve:
     reb: float
     slope_tm1: float
     target_year_max: int | None = None
+    reb_tolerance: float = DEFAULT_REB_TOLERANCE # UHE
+    overshoot_tolerance: float = DEFAULT_OVERSHOOT_TOLERANCE # UHE
 
     def __post_init__(self) -> None:
+        for name in ('reb_tolerance', 'overshoot_tolerance'): # UHE
+            value = getattr(self, name)
+            if not (np.isfinite(value) and value > 0):
+                raise ValueError(f'{name} must be a positive number, got {value!r}')
         if self.is_vector:
             self.c = np.asarray(self.c, dtype=float)[:, None]
             self.target_year_rel = np.asarray(self.target_year_rel, dtype=int)[None, :]
@@ -156,21 +172,38 @@ class EmissionCurve:
         """
         Cost/quality of this emission curve.
 
-        First, all curves that do not match the REB within ±5 Pg C are
-        excluded by attributing a cost of the order of 1e7
+        First, all curves that do not match the REB within
+        ±`reb_tolerance` (default 5 Pg C) are excluded by attributing a
+        cost of the order of 1e7
         Second, all curves that have exceedence emissions above
-        ±10 Pg C are excluded by attributing a cost of the order of 1e3
+        ±`overshoot_tolerance` (default 10 Pg C) are excluded by
+        attributing a cost of the order of 1e3
         Among the remaining curves, the one with the smalles curvature
         is chosen.
 
+        Within the REB window the curvature term alone decides, and the
+        smoothest curve usually lies at the upper edge of the window, so
+        the selected curve tends to overshoot the REB by close to
+        `reb_tolerance`. # UHE
         """
         return (
             (1e7 * np.abs(self.reb_diff) *
-                np.heaviside(np.abs(self.reb_diff) - 5, 1)) +
+                np.heaviside(np.abs(self.reb_diff) - self.reb_tolerance, 1)) +
             (1e3 * np.abs(self.overshoot_integral) *
-                np.heaviside(np.abs(self.overshoot_integral) - 10, 1)) +
+                np.heaviside(np.abs(self.overshoot_integral) - self.overshoot_tolerance, 1)) +
             1 * self.curvature
         )
+
+    @property
+    def within_tolerance(self) -> bool | npt.NDArray[np.bool_]:
+        """
+        Whether the curve meets the REB within `reb_tolerance`.
+
+        False for the selected curve means that no curve on the search
+        grid met the REB within the tolerance and the least bad one was
+        returned instead. # UHE
+        """
+        return np.abs(self.reb_diff) < self.reb_tolerance
 
     def get_t_values(self, t: int | npt.ArrayLike | None = None) -> npt.NDArray[np.int64]:
         """Get the time values for which the emission curve is defined.
@@ -249,7 +282,9 @@ class EmissionCurve:
     @classmethod # ML
     def get_cheapest_curve(
             cls, s_total_ghg_emission: pd.Series, year_x: int,
-            reb: float, slope_tm1: float, previous_slope: float | None = None) -> EmissionCurve:
+            reb: float, slope_tm1: float, previous_slope: float | None = None,
+            reb_tolerance: float = DEFAULT_REB_TOLERANCE,
+            overshoot_tolerance: float = DEFAULT_OVERSHOOT_TOLERANCE) -> EmissionCurve:
         """
         Factory method to get the best emission curve.
 
@@ -272,6 +307,12 @@ class EmissionCurve:
             slope_tm1 (float): Slope of emission curve in year_x-1
                 previous_slope (float): Slope of the curve estimated by the
                 previous stocktake
+            reb_tolerance (float, optional): Allowed deviation of the curve
+                integral from `reb`, in Pg C. Default 5 Pg C, the value of the
+                original AERA. # UHE
+            overshoot_tolerance (float, optional): Allowed exceedence
+                emissions (overshoot integral), in Pg C. Default 10 Pg C,
+                the value of the original AERA. # UHE
         Returns:
             emission_curve (EmissionCurve): Optimal emission curve.
         """
@@ -328,17 +369,33 @@ class EmissionCurve:
         c_vals = c0 + slope_changes
         ty_vals = np.arange(target_year_rel_min, target_year_rel_max + 1)
 
-        ec = cls(ty_vals, c_vals, d, c0, reb, slope_tm1)
+        ec = cls(ty_vals, c_vals, d, c0, reb, slope_tm1,
+                 reb_tolerance=reb_tolerance,
+                 overshoot_tolerance=overshoot_tolerance) # UHE
 
         cost = ec.cost
         best_idx = np.unravel_index(np.argmin(cost), cost.shape)
         i_c, i_ty = best_idx
 
-        return cls(
+        best = cls(
             target_year_rel=int(ty_vals[i_ty]),
             c=float(c_vals[i_c]),
             d=float(d),
             slope_t0=float(c0),
             reb=float(reb),
             slope_tm1=float(slope_tm1),
+            reb_tolerance=reb_tolerance, # UHE
+            overshoot_tolerance=overshoot_tolerance, # UHE
         )
+
+        # Diagnostic only, does not change the selected curve. # UHE
+        print(f'Emission curve: REB = {best.reb:.3f} Pg C, curve integral '
+              f'- REB = {best.reb_diff:+.3f} Pg C (tolerance '
+              f'±{reb_tolerance:g} Pg C), overshoot integral = '
+              f'{best.overshoot_integral:.3f} Pg C (tolerance '
+              f'{overshoot_tolerance:g} Pg C)')
+        if not best.within_tolerance:
+            print('WARNING: no curve on the search grid meets the REB within '
+                  f'±{reb_tolerance:g} Pg C; the closest one was selected.')
+
+        return best
