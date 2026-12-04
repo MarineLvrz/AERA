@@ -259,7 +259,10 @@ def get_adaptive_emissions( # ML
         model_start_year: int, df: pd.DataFrame, meta_file, combined_meta_file,
         costum_anth_omega_arag_func: Callable[[int, int, pd.Series], pd.Series] | None = None,
         land_sink: float = 0.0, ocean_sink: float = 0.0,
-        sink_n_years: int = 6, d_mode: str = 'budget') -> pd.Series:
+        sink_n_years: int = 6, d_mode: str = 'budget',
+        reb_tolerance: float = emission_curve.DEFAULT_REB_TOLERANCE,
+        overshoot_tolerance: float = emission_curve.DEFAULT_OVERSHOOT_TOLERANCE,
+        ) -> pd.Series:
     """
     Calculate "optimal" near-future CO2 emissions.
 
@@ -352,6 +355,16 @@ def get_adaptive_emissions( # ML
               the emission pathway oscillate once the remaining budget
               gets small, because d then lags the state of the model by
               about 15 years. Kept for reproducing earlier runs only.
+        reb_tolerance (float, optional): Allowed deviation of the curve
+            integral from the remaining atmospheric carbon budget, in Pg C.
+            The selected curve tends to sit at the upper edge of this
+            window, so the pathway plans for about this much more carbon
+            than the budget. Default 5 Pg C, the value of the original
+            AERA, which was calibrated for emission budgets of several
+            hundred Pg C. # UHE
+        overshoot_tolerance (float, optional): Allowed overshoot integral
+            of the curve, in Pg C. Default 10 Pg C, the value of the
+            original AERA. # UHE
 
     Returns:
         s_ff_emission (pd.Series): Annual globally integrated fossil fuel
@@ -481,7 +494,16 @@ def get_adaptive_emissions( # ML
     # rate at year X instead of the growth rate itself. # UHE
     ec = emission_curve.EmissionCurve.get_cheapest_curve(
         s_atmc_growth, year_x, reb, slope_tm1, previous_slope,
-        d_heuristic=float(s_atmc_growth.loc[year_x]) + total_sink)
+        d_heuristic=float(s_atmc_growth.loc[year_x]) + total_sink,
+        reb_tolerance=reb_tolerance,
+        overshoot_tolerance=overshoot_tolerance) # UHE
+    # Express the budget mismatch in units of the target, so that it can be
+    # compared with the remaining distance to the target. # UHE
+    if atmc_sensitivity:
+        print('Curve integral - REB in units of Omega_arag: '
+              f'{ec.reb_diff / abs(atmc_sensitivity):+.4f} (tolerance '
+              f'±{reb_tolerance / abs(atmc_sensitivity):.4f}; remaining '
+              f'distance to the target: {reb / abs(atmc_sensitivity):.4f})')
 
     # Add 5 (arbitrary number) years to extend the emission curve further in
     # case of extrapolation problems if models need emissions from the year
