@@ -76,9 +76,10 @@ def extrapolated_runmean(array: np.ndarray, winlen: int) -> np.ndarray:
     anthropogenic signal at the stocktake, the running mean is linearly
     extrapolated. This is done by calculating the slope over the last
     31 (generally winlen) years and adding a linear spline with this
-    slope to the last valid running mean value 17 (generally
-    int(winlen / 2) +1) years before stocktake to obtain the estimates
-    for the last 15 (generally int(winlen / 2)) years before stocktake.
+    slope to the last valid running mean value 15 (generally
+    int(winlen / 2)) years before stocktake to obtain the estimates
+    for the last 15 (generally int(winlen / 2)) years, stocktake year
+    included. # ML
 
     Args:
         array: timeseries over which the running mean is calculated
@@ -360,7 +361,6 @@ class TemperatureTarget:
 
     name = 'temperature'
     meta_suffix = 'temp'
-    meta_csv_format = 'temperature_branch'
     observed_columns = ('temperature',)
     variable_units = 'K'
 
@@ -597,7 +597,6 @@ class OmegaAragTarget:
 
     name = 'omega_arag'
     meta_suffix = 'oa'
-    meta_csv_format = 'omega_arag_branch'
     observed_columns = ('omega_arag', 'atmc_content')
     variable_units = 'Omega_arag'
 

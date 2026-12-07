@@ -38,15 +38,14 @@ STRING_COLUMNS = ['aera_target_variable'] # ML 07.05.2026
 UNROUNDED_SCALAR_COLUMNS = ['ec_a_temp', 'ec_b_temp', 'ec_c_temp', 'ec_d_temp',
                             'ec_a_oa', 'ec_b_oa', 'ec_c_oa', 'ec_d_oa']
 
-# How the CSV files of the meta data are read and written. The two target
-# branches used different settings before they were merged, and the values
-# read back from the CSV feed the previous slope of the next stocktake, so
-# each target keeps its own setting to reproduce its earlier runs exactly.
-# To be replaced by a single binary format, see the phase 1 review. # UHE
-#   - 'temperature_branch': pandas defaults, missing scalars written as 'nan'
-#   - 'omega_arag_branch': round-trip float parsing, '%.17g' float format,
-#     missing scalars written as empty fields
-META_CSV_FORMATS = ('temperature_branch', 'omega_arag_branch')
+# How the CSV files of the meta data are read and written, for both
+# targets: the floats are read exactly (round-trip parsing) and written
+# with '%.17g', so that the values of earlier stocktakes stay unchanged when
+# the file is rewritten (as on both branches since 07.12.2026). Missing
+# values are written as empty fields. To be replaced by a single binary
+# format, see the phase 1 review. # UHE
+CSV_READ_KWARGS = {'float_precision': 'round_trip'}
+CSV_WRITE_KWARGS = {'float_format': '%.17g'}
 
 
 # Variables of the combined meta file that are taken from the target that
@@ -135,8 +134,7 @@ def store_metadata(meta_file: str | Path, year_x: int, target_suffix: str,
                    s_total_ghg_emission: pd.Series, emission_curve: EmissionCurve,
                    scalars_target: dict[str, float],
                    scalars_carbon_cycle: dict[str, float],
-                   timeseries_target: list[tuple[str, pd.Series]],
-                   meta_csv_format: str) -> None:
+                   timeseries_target: list[tuple[str, pd.Series]]) -> None:
     """Store metadata from emission calculations to files.
 
     Args:
@@ -162,25 +160,17 @@ def store_metadata(meta_file: str | Path, year_x: int, target_suffix: str,
         timeseries_target: (column, series) pairs of target-specific time
             series, stored from the start of the series until the target
             year. # UHE
-        meta_csv_format: One of META_CSV_FORMATS, see there. # UHE
 
     Returns:
         None
     """
-    if meta_csv_format not in META_CSV_FORMATS:
-        raise ValueError(f'meta_csv_format must be one of {META_CSV_FORMATS}, '
-                         f'got {meta_csv_format!r}')
-    omega_arag_csv = meta_csv_format == 'omega_arag_branch'
-    read_kwargs = {'float_precision': 'round_trip'} if omega_arag_csv else {}
-    write_kwargs = {'float_format': '%.17g'} if omega_arag_csv else {}
-
     meta_file = Path(meta_file)
     timeseries_csv = Path(str(meta_file) + '.timeseries.csv')
     scalar_csv = Path(str(meta_file) + '.scalar.csv')
     string_csv = Path(str(meta_file) + '.string.csv') # ML 07.05.2026
 
     try:
-        df_timeseries = pd.read_csv(timeseries_csv, index_col=[0, 1], header=0, **read_kwargs)
+        df_timeseries = pd.read_csv(timeseries_csv, index_col=[0, 1], header=0, **CSV_READ_KWARGS)
     except FileNotFoundError:
         df_timeseries = pd.DataFrame(
             columns=TIMESERIES_COLUMNS+['year_stocktake', 'year'])
@@ -188,7 +178,7 @@ def store_metadata(meta_file: str | Path, year_x: int, target_suffix: str,
     df_timeseries = df_timeseries.reindex(columns=TIMESERIES_COLUMNS)
 
     try:
-        df_scalar = pd.read_csv(scalar_csv, index_col=0, header=0, **read_kwargs)
+        df_scalar = pd.read_csv(scalar_csv, index_col=0, header=0, **CSV_READ_KWARGS)
     except FileNotFoundError:
         df_scalar = pd.DataFrame(
             columns=SCALAR_COLUMNS+['year_stocktake'])
@@ -227,12 +217,9 @@ def store_metadata(meta_file: str | Path, year_x: int, target_suffix: str,
     for col in df_scalar.columns:
         if col in UNROUNDED_SCALAR_COLUMNS:
             continue
-        if omega_arag_csv:
-            df_scalar[col] = df_scalar[col].map(lambda x: '%.3f' % x if pd.notna(x) else '')
-        else:
-            df_scalar[col] = df_scalar[col].map(lambda x: '%.3f' % x)
+        df_scalar[col] = df_scalar[col].map(lambda x: '%.3f' % x if pd.notna(x) else '')
 
-    df_scalar.to_csv(scalar_csv, **write_kwargs)
+    df_scalar.to_csv(scalar_csv, **CSV_WRITE_KWARGS)
 
     # ML 07.05.2026, add empty column to store the string indicating which target we have chosen based on their REB
     try:
@@ -253,7 +240,7 @@ def store_metadata(meta_file: str | Path, year_x: int, target_suffix: str,
         for year in series.loc[:target_year_abs].index.values:
             df_timeseries.loc[(year_x, year), col] = series.loc[year]
 
-    df_timeseries.to_csv(timeseries_csv, **write_kwargs)
+    df_timeseries.to_csv(timeseries_csv, **CSV_WRITE_KWARGS)
 
     ds_timeseries = df_timeseries.to_xarray()
     ds_scalar = df_scalar.to_xarray()

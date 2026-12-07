@@ -65,6 +65,10 @@ def _calculate_previous_emission_slope(year_x: int, meta_file: str | Path,
     Returns:
         Slope of the previous curve at year X (Pg C / yr2), or None if
         there is no meta file or no stocktake five years before year X.
+
+    Raises:
+        ValueError: If the curve parameters of the previous stocktake are
+            NaN, e.g. because the meta file of the other target was given.
     """
     meta_file = Path(meta_file)
     if not meta_file.exists():
@@ -86,8 +90,17 @@ def _calculate_previous_emission_slope(year_x: int, meta_file: str | Path,
                   f'not found for year_stocktake = {year_x - 5}. The meta file '
                   'may be in an older format. The previous slope is not used.')
             return None
-        t = 5
-        return float(3 * a * t**2 + 2 * b * t + c)
+        a, b, c = float(a), float(b), float(c)
+    t = 5
+    slope = 3 * a * t**2 + 2 * b * t + c
+    # Each meta file holds the curve columns of both targets, so missing
+    # parameters show up as NaN, not as KeyError. # ML 04.12.2026
+    if np.isnan(slope):
+        raise ValueError(
+            f'Emission curve parameters ec_*_{target_suffix} for year_stocktake '
+            f'= {year_x - 5} are NaN in {meta_file} (a={a}, b={b}, c={c}). '
+            'Is this the meta file of the right target?')
+    return slope
 
 
 def run_stocktake(
@@ -188,8 +201,7 @@ def _run_stocktake(
         emission_curve=ec,
         scalars_target=target_metadata.scalars_target,
         scalars_carbon_cycle=target_metadata.scalars_carbon_cycle,
-        timeseries_target=target_metadata.timeseries_target,
-        meta_csv_format=target.meta_csv_format)
+        timeseries_target=target_metadata.timeseries_target)
 
     return emissions.s_ff_emission, year1, year2
 
