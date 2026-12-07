@@ -120,6 +120,13 @@ def store_combined_metadata(combined_meta_file: str | Path,
         meta_data_year_x = xr.concat(
             [meta_data_combined, meta_data_year_x], dim='year_stocktake',
             data_vars='all', join='outer')
+    # A string variable loaded from the file keeps the width of its longest
+    # entry so far as encoding (e.g. <U10 for 'omega_arag'); writing with that
+    # encoding would cut longer new entries ('temperature' -> 'temperatur',
+    # '1056.387' -> '1056.38'). Write the strings with their full length. # UHE
+    for variable in meta_data_year_x.variables.values():
+        if variable.dtype.kind in 'UO':
+            variable.encoding.pop('dtype', None)
     meta_data_year_x.to_netcdf(combined_meta_file)
 
 
