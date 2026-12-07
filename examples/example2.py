@@ -90,7 +90,7 @@ def _log_overwrite(f, col_name):
 def _load_dat_df(f, column_names, **read_table_kwargs):
     """Function for reading *.dat files."""
     read_table_kwargs1 = dict(
-            header=None, index_col=0, sep=r'\s+')
+            header=None, index_col=0, sep=r'\s+', float_precision='round_trip')
     read_table_kwargs1.update(read_table_kwargs)
     df = pd.read_table(f, **read_table_kwargs1)
     df.columns = column_names

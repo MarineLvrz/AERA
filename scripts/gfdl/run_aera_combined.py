@@ -183,7 +183,8 @@ def collect_omega_arag_timeseries(simulation_dir, omega_arag_input, year_x):
 def collect_ff_emission_timeseries_from_2026(simulation_dir):
     '''Fossil fuel emissions (Pg C / yr) from 2026 on, as passed to the model.'''
     try:
-        df = pd.read_csv(simulation_dir / 'ff_emission.csv', index_col=0)
+        df = pd.read_csv(simulation_dir / 'ff_emission.csv', index_col=0,
+                         float_precision='round_trip')
         return df.loc[2026:, 'ff_emission'].dropna().values
     except FileNotFoundError:
         print(
@@ -245,7 +246,8 @@ def build_input_df(simulation_dir, year_x, omega_arag_input):
     print('Atmospheric carbon content at Year X [Pg C]:', df.loc[year_x, 'atmc_content'])
 
     # Replace the Bern3D non-CO2 emissions with the ones of GFDL
-    df_non_co2_emission = pd.read_csv(NONCO2_EMISSION_FILE, sep='\t', header=None)
+    df_non_co2_emission = pd.read_csv(NONCO2_EMISSION_FILE, sep='\t', header=None,
+                                      float_precision='round_trip')
     df_non_co2_emission.columns = ['year', 'data']
     df.loc[df_non_co2_emission.year.min():df_non_co2_emission.year.max(),
            'non_co2_emission'] = df_non_co2_emission.data.tolist()

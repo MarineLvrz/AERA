@@ -78,7 +78,10 @@ def _load_dat_df(f, column_names):
 
     The files have two whitespace-separated columns, year and value. Years
     are stored as mid-year (e.g. 1750.5) and truncated to the integer year.
-    Missing years are filled by linear interpolation.
+    Missing years are filled by linear interpolation. The values are read
+    exactly (round-trip parsing): the default parser of pandas before 3.1
+    rounds some of them wrongly in the last digit, so results would depend
+    on the pandas version. # UHE
 
     Args:
         f (str or pathlib.Path): File containing the time series.
@@ -87,7 +90,7 @@ def _load_dat_df(f, column_names):
         df (pandas.DataFrame): Time series indexed by integer year.
     """
     df = pd.read_table(
-        f, header=None, index_col=0, sep=r"\s+") # ML
+        f, header=None, index_col=0, sep=r"\s+", float_precision='round_trip') # ML
     df.columns = column_names
     df.index.name = 'year'
     df.index = [int(x) for x in df.index.values]
