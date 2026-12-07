@@ -47,7 +47,7 @@ def store_metadata(meta_file, year_x,
     string_column = ['aera_target_variable'] # ML 07.05.2026
 
     try:
-        df_timeseries = pd.read_csv(timeseries_csv, index_col=[0, 1], header=0)
+        df_timeseries = pd.read_csv(timeseries_csv, index_col=[0, 1], header=0, float_precision='round_trip')
     except FileNotFoundError:
         df_timeseries = pd.DataFrame(
             columns=timeseries_columns+['year_stocktake', 'year'])
@@ -55,7 +55,7 @@ def store_metadata(meta_file, year_x,
     df_timeseries = df_timeseries.reindex(columns=timeseries_columns)
 
     try:
-        df_scalar = pd.read_csv(scalar_csv, index_col=0, header=0)
+        df_scalar = pd.read_csv(scalar_csv, index_col=0, header=0, float_precision='round_trip')
     except FileNotFoundError:
         df_scalar = pd.DataFrame(
             columns=scalar_columns+['year_stocktake'])
@@ -91,7 +91,7 @@ def store_metadata(meta_file, year_x,
             continue
         df_scalar[col] = df_scalar[col].map(lambda x: '%.3f' % x)
     
-    df_scalar.to_csv(scalar_csv)
+    df_scalar.to_csv(scalar_csv, float_format='%.17g')
 
     # ML 07.05.2026, add emtpy column to store the string indicating which target we have chosen based on their REB
     try:
@@ -120,7 +120,8 @@ def store_metadata(meta_file, year_x,
             (year_x, year), 'temperature_anth_rel'] = (
                   s_temperature_anth.loc[year] - temperature_target_abs + temperature_target_rel)
 
-    df_timeseries.to_csv(timeseries_csv)
+    df_timeseries.to_csv(timeseries_csv, float_format='%.17g')
+
 
     ds_timeseries = df_timeseries.to_xarray()
     ds_scalar = df_scalar.to_xarray()

@@ -44,9 +44,9 @@ def extrapolated_runmean(array, winlen):
     stocktake, the running mean is linearly extrapolated. This is 
     done by calculating the slope over the last 31 (generally winlen) 
     years and adding a linear spline with this slope to the last 
-    valid running mean value 17 (generally int(winlen / 2) +1) years 
-    before stocktake to obtain the estimates for the last 15 
-    (generally int(winlen / 2)) years before stocktake.
+    valid running mean value 15 (generally int(winlen / 2)) years
+    before stocktake to obtain the estimates for the last 15
+    (generally int(winlen / 2)) years, stocktake year included.
 
     Args:
         array: timeseries over which the running mean is calculated
@@ -141,7 +141,7 @@ def calculate_absolute_target_temperature(
     return temperature_target_abs
 
 
-def _calculate_previous_emission_slope(year_x, meta_file):
+def _calculate_previous_emission_slope(year_x: int, meta_file: str | Path) -> float | None: # ML
     """
     Calculate the slope at Year X by using the emission
     curve from the previous stocktake.
@@ -157,19 +157,37 @@ def _calculate_previous_emission_slope(year_x, meta_file):
             should be transfered from one run of the AERA algorithm
             to the next.
 
+    Returns:
+        Emission slope at year X.
     """
+    # ML 04.12.2026 we check more robustly the outcomes of the reading of the previous slope
     meta_file = Path(meta_file)
     if not meta_file.exists():
-        return
-    ds = xr.open_dataset(meta_file)
-    try:
-        a = ds.ec_a_temp.sel(year_stocktake=year_x-5)
-        b = ds.ec_b_temp.sel(year_stocktake=year_x-5)
-        c = ds.ec_c_temp.sel(year_stocktake=year_x-5)
-    except KeyError:
-        return
+        return None
+    
+    with xr.open_dataset(meta_file) as ds:
+        # check if year_stocktake = year_x - 5 exists in the dataset
+        if year_x - 5 not in ds.year_stocktake.values:
+            print(f" year_stocktake = {year_x - 5} not found in the dataset. Cannot calculate previous emission slope.")
+            return None
+        try:
+            a = float(ds.ec_a_temp.sel(year_stocktake=year_x-5))
+            b = float(ds.ec_b_temp.sel(year_stocktake=year_x-5))
+            c = float(ds.ec_c_temp.sel(year_stocktake=year_x-5))
+    # In case it tries to access a dictionary key that does not exist.
+    # We expect it to occur only in 2025 when no previous stocktake exist.
+        except KeyError:
+            print(f"Emission curve parameters not found for year_stocktake = {year_x - 5}. Cannot calculate previous emission slope.")
+            return None
     t = 5
-    return 3 * a * t**2 + 2 * b * t + c
+    slope = 3 * a * t**2 + 2 * b * t + c
+    # The variables exist in every meta file, so missing parameters show up as NaN, not as KeyError
+    if np.isnan(slope):
+        raise ValueError(f'Emission curve parameters for year_stocktake = {year_x - 5} are NaN in {meta_file} '
+                         f'(a={a}, b={b}, c={c}). Is this the meta file of the right target?')
+    print(f'Previous emission slope from stocktake {year_x - 5}: {slope:.4f} (a={a}, b={b}, c={c})')
+    return slope 
+
 
 # ML 17.06.2026, we need a generic function to compute the remaining emission budget
 '''
@@ -243,7 +261,7 @@ def calculate_remaining_emission_budget(
         variable of interest is reached (in Pg C).
     """
     
-    # 1. Compute anthropogenic change by subtracting reference period temperature (1850-1900)
+    # 1. Compute anthropogenic change by subtracting reference period temperature (model_start_year–1900; 1861–1900 for GFDL-ESM2M))
     delta_variable_ref_yearx = (variable_anth.loc[year_x] - 
                                 variable_abs_ts.loc[model_start_year:1900].mean())
     
@@ -329,6 +347,12 @@ def get_adaptive_emissions(
             CO2 emission time series (in Pg C / yr).
 
     """
+
+    print('--------------------------------')
+    print('Executing AERA on branch aera_combined_for_temperature_only_gcp2025')
+    print('Corresponding source code location: /users/mleyvraz/aera_combined_for_temperature_only_gcp2025/aera/aera')
+    print('--------------------------------')
+
     # Some CMIP5 models start later than 1850. The earliest start year
     # is 1850 because no observed temperature record exists before.
     # Simulated parameters before 1850 are not used
