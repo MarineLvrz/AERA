@@ -18,6 +18,10 @@ Usage (see python run_aera_combined.py --help):
 target instead of the most stringent one, like the optional argument of the
 bash script; both stocktakes are run and stored in either case.
 --no-write-files only writes the meta data files.
+--omega-arag-winlen sets the window (years) of the anthropogenic signal of
+the omega_arag target only; default 21, the temperature target keeps 31.
+Keep it the same for all stocktakes of a run (use 31 to continue a run
+started with an earlier version of this script).
 
 The most stringent target is the one with the smaller cumulative fossil fuel
 emissions until 5 years after the stocktake (ff_emission_budget_5yrs, Pg C,
@@ -80,6 +84,15 @@ NONCO2_EMISSION_FILE = Path(
 
 TEMPERATURE_TARGET_TYPE_NAMES = {1: 'relative_obs_2020', 2: 'relative_model_1850_1900'}
 
+# Window (years) of the extrapolated running mean of the anthropogenic
+# aragonite saturation state and atmospheric carbon content. Shorter than the
+# 31 years of the temperature target: with 31 years the extrapolation
+# overshoots at turning points of Omega_arag (e.g. a gap of -0.079 seen at
+# the 2045 stocktake of a test run, against -0.036 known afterwards), which
+# over-corrects the emissions and makes Omega_arag oscillate around the
+# target with a period of about 100 years.
+OMEGA_ARAG_WINLEN_ANTH = 21
+
 # Aragonite saturation state input time series, and the subdirectory of
 # AERA_ACIDIFICATION it is read from
 OMEGA_ARAG_INPUT_SUBDIRS = {
@@ -124,9 +137,17 @@ def parse_arguments():
     parser.add_argument(
         '--selected-target', choices=('temperature', 'omega_arag'), default=None,
         help='Use the emissions of this target instead of the most stringent one.')
+    parser.add_argument(
+        '--omega-arag-winlen', type=int, default=OMEGA_ARAG_WINLEN_ANTH,
+        help='Window (years, odd) of the anthropogenic signal of the omega_arag target '
+             f'(default {OMEGA_ARAG_WINLEN_ANTH}; the temperature target keeps 31). '
+             'Keep it the same for all stocktakes of a run.')
     args = parser.parse_args()
     if args.year % 5 != 0:
         parser.error(f'--year must be a multiple of 5 (e.g. 2025, 2030), got {args.year}.')
+    if args.omega_arag_winlen < 3 or args.omega_arag_winlen % 2 == 0:
+        parser.error('--omega-arag-winlen must be an odd number of at least 3, '
+                     f'got {args.omega_arag_winlen}.')
     return args
 
 
@@ -314,6 +335,7 @@ def write_stocktake_input(args, df, land_sink, ocean_sink):
             f'Land sink [Pg C / yr]: {land_sink}\n'
             f'Ocean sink [Pg C / yr]: {ocean_sink}\n'
             f'Sink applied over [yr]: {SINK_N_YEARS}\n'
+            f'Omega Aragonite running mean window [yr]: {args.omega_arag_winlen}\n'
             f'Selected target: {args.selected_target or "most stringent"}\n'
             )
 
@@ -440,6 +462,7 @@ def main():
     print('Temperature target type:', TEMPERATURE_TARGET_TYPE_NAMES[args.temperature_target_type])
     print('Omega_arag target:', args.omega_arag_target)
     print('Omega_arag input:', args.omega_arag_input)
+    print('Omega_arag running mean window [yr]:', args.omega_arag_winlen)
     print('Write files:', args.write_files)
     print('Target selection:', args.selected_target or 'most stringent')
 
@@ -462,6 +485,7 @@ def main():
         # which lags the model by about 15 years and makes the emissions
         # oscillate by several Pg C / yr from one stocktake to the next.
         d_mode='budget',
+        omega_arag_winlen_anth=args.omega_arag_winlen,
         year_x=year_x,
         model_start_year=MODEL_START_YEAR,
         df=df,
