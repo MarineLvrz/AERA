@@ -582,24 +582,11 @@ class OmegaAragTarget:
               growth rate. Use this if the prescribed emissions and the
               simulated atmospheric carbon are not expected to close the
               budget, at the cost of a step at every stocktake.
-            - 'long': from the same `winlen_anth` year filter used for
-              the sensitivity. This is the original behaviour and it makes
+            - 'long': from the same 31 year filter used for the
+              sensitivity. This is the original behaviour and it makes
               the emission pathway oscillate once the remaining budget
               gets small, because d then lags the state of the model by
               about 15 years. Kept for reproducing earlier runs only.
-        winlen_anth (int): Window length, in years, of the extrapolated
-            running mean that separates the anthropogenic signal of the
-            aragonite saturation state from natural variability. The same
-            filter is applied to the atmospheric carbon content, so that
-            both sides of the sensitivity are filtered consistently. Must
-            be odd. Default WINLEN_ANTH (31 years), the window of the
-            temperature target. A shorter window follows turning points of
-            the aragonite saturation state more closely: the linear
-            extrapolation over the last int(winlen_anth / 2) years
-            overshoots there, which makes the emissions over-correct and
-            the aragonite saturation state oscillate around the target.
-            Keep it constant during a run, otherwise the anthropogenic
-            signal jumps at the stocktake where it changes.
     """
     omega_arag_target_abs: float
     custom_anth_omega_arag_func: Callable | None = None
@@ -607,7 +594,6 @@ class OmegaAragTarget:
     ocean_sink: float = 0.0
     sink_n_years: int = 6
     d_mode: str = 'budget'
-    winlen_anth: int = WINLEN_ANTH
 
     name = 'omega_arag'
     meta_suffix = 'oa'
@@ -618,10 +604,6 @@ class OmegaAragTarget:
         if self.d_mode not in ('budget', 'short', 'long'):
             raise ValueError(
                 f"d_mode must be 'budget', 'short' or 'long', got {self.d_mode!r}")
-        if (isinstance(self.winlen_anth, bool) or not isinstance(self.winlen_anth, int)
-                or self.winlen_anth < 3 or self.winlen_anth % 2 == 0):
-            raise ValueError('winlen_anth must be an odd integer of at least 3, '
-                             f'got {self.winlen_anth!r}')
 
     @property
     def total_sink(self) -> float:
@@ -643,7 +625,7 @@ class OmegaAragTarget:
         s_omega_arag_anth = df['omega_arag'].loc[model_start_year:year_x].copy()
         if self.custom_anth_omega_arag_func is None:
             s_omega_arag_anth.loc[:] = extrapolated_runmean_anth(
-                year_x, model_start_year, df['omega_arag'], self.winlen_anth)
+                year_x, model_start_year, df['omega_arag'], WINLEN_ANTH)
         else:
             s_omega_arag_anth.loc[:] = self.custom_anth_omega_arag_func(
                 year_x, model_start_year, df['omega_arag'])
@@ -657,7 +639,7 @@ class OmegaAragTarget:
         s_atmc_abs = df['atmc_content'].loc[model_start_year:year_x].copy()
         s_atmc_anth = s_atmc_abs.copy()
         s_atmc_anth.loc[:] = extrapolated_runmean(
-            np.array(s_atmc_abs), self.winlen_anth) # UHE
+            np.array(s_atmc_abs), WINLEN_ANTH) # UHE
 
         # Calculate the remaining atmospheric carbon budget
         reb, atmc_sensitivity = calculate_remaining_atmc_budget(
@@ -672,10 +654,9 @@ class OmegaAragTarget:
         #
         # The value of this series in year_x becomes d, the point the future
         # pathway starts from, so it must reflect where the system actually
-        # is now. The winlen_anth (31 by default) year filter used for the
-        # sensitivity must NOT be used here: extrapolated_runmean ends in a
-        # straight line whose slope is the average growth over the last
-        # winlen_anth years, so d would keep
+        # is now. The 31 year filter used for the sensitivity must NOT be
+        # used here: extrapolated_runmean ends in a straight line whose slope
+        # is the average growth over the last 31 years, so d would keep
         # describing a state the model left long ago. Because reb reacts to
         # the stocktake immediately while such a d does not, the algorithm
         # cuts emissions, does not see the resulting drop in growth, and

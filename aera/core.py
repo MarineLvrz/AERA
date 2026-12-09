@@ -218,7 +218,6 @@ def get_adaptive_emissions(
         custom_anth_omega_arag_func: Callable | None = None,
         land_sink: float | None = None, ocean_sink: float | None = None,
         sink_n_years: int | None = None, d_mode: str | None = None,
-        omega_arag_winlen_anth: int | None = None,
         # Emission curve
         reb_tolerance: float = emission_curve.DEFAULT_REB_TOLERANCE,
         overshoot_tolerance: float = emission_curve.DEFAULT_OVERSHOOT_TOLERANCE,
@@ -288,11 +287,6 @@ def get_adaptive_emissions(
             in Pg C / yr. Default 0. See OmegaAragTarget. # UHE
         sink_n_years (int, optional): Default 6. See OmegaAragTarget. # UHE
         d_mode (str, optional): Default 'budget'. See OmegaAragTarget. # UHE
-        omega_arag_winlen_anth (int, optional): Window length, in years, of
-            the anthropogenic signal of the aragonite saturation state and
-            of the atmospheric carbon content. Default 31, as for the
-            temperature target, which it does not affect. See `winlen_anth`
-            of OmegaAragTarget. # UHE
         reb_tolerance (float, optional): Allowed deviation of the curve
             integral from the remaining budget, in Pg C. The selected curve
             tends to sit at the upper edge of this window. Default 5 Pg C,
@@ -326,8 +320,7 @@ def get_adaptive_emissions(
         'omega_arag_target_abs': omega_arag_target_abs,
         'custom_anth_omega_arag_func': custom_anth_omega_arag_func,
         'land_sink': land_sink, 'ocean_sink': ocean_sink,
-        'sink_n_years': sink_n_years, 'd_mode': d_mode,
-        'winlen_anth': omega_arag_winlen_anth}
+        'sink_n_years': sink_n_years, 'd_mode': d_mode}
     temperature_given = [k for k, v in temperature_args.items() if v is not None]
     omega_arag_given = [k for k, v in omega_arag_args.items() if v is not None]
 
@@ -378,7 +371,6 @@ def get_adaptive_emissions_most_stringent(
         custom_anth_omega_arag_func: Callable | None = None,
         land_sink: float | None = None, ocean_sink: float | None = None,
         sink_n_years: int | None = None, d_mode: str | None = None,
-        omega_arag_winlen_anth: int | None = None,
         # Selection
         selected_target: str | None = None,
         # Emission curve
@@ -405,8 +397,8 @@ def get_adaptive_emissions_most_stringent(
         year_x, model_start_year, temperature_target_rel,
             temperature_target_type, custom_anth_temperature_func,
             omega_arag_target_abs, custom_anth_omega_arag_func, land_sink,
-            ocean_sink, sink_n_years, d_mode, omega_arag_winlen_anth,
-            reb_tolerance, overshoot_tolerance: See get_adaptive_emissions.
+            ocean_sink, sink_n_years, d_mode, reb_tolerance,
+            overshoot_tolerance: See get_adaptive_emissions.
         df (pd.DataFrame): See get_adaptive_emissions, with the columns of
             both targets (temperature, omega_arag and atmc_content).
         temperature_meta_file, omega_arag_meta_file (str or pathlib.Path):
@@ -431,8 +423,7 @@ def get_adaptive_emissions_most_stringent(
 
     omega_arag_args = {
         'land_sink': land_sink, 'ocean_sink': ocean_sink,
-        'sink_n_years': sink_n_years, 'd_mode': d_mode,
-        'winlen_anth': omega_arag_winlen_anth}
+        'sink_n_years': sink_n_years, 'd_mode': d_mode}
     targets_and_meta_files = [
         (TemperatureTarget(
             temperature_target_rel=temperature_target_rel,

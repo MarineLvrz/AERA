@@ -128,13 +128,6 @@ from year X + 1 on; the model uses the first five years. For the
 omega_arag target only the first `sink_n_years` values are emissions,
 the rest of the series is diagnostic.
 
-`omega_arag_winlen_anth` (years, odd, default 31) sets the window of the
-running mean that separates the anthropogenic aragonite saturation state
-and atmospheric carbon content from natural variability, for the
-omega_arag target only. A shorter window (e.g. 21) follows turning points
-of the aragonite saturation state more closely; keep it the same for all
-stocktakes of a run.
-
 Use one `meta_file` per target and keep it from one stocktake to the next:
 it stores the emission curve of each stocktake, from which the next
 stocktake continues smoothly.
@@ -185,10 +178,7 @@ Run them with `python examples/example1.py`; the results are written to
 the stocktake of a GFDL ESM2M simulation for both targets, selects the most
 stringent one and writes its emissions into the emission file of the model
 (with `generate_emission.py`). Its header lists the arguments, the expected
-layout of the simulation directory and the files it writes. It uses a
-21-year window for the anthropogenic signal of the omega_arag target
-(`--omega-arag-winlen`, the temperature target keeps 31 years); pass
-`--omega-arag-winlen 31` to continue a run started with an earlier version.
+layout of the simulation directory and the files it writes.
 
 ## Contributions:
 - Jens Terhaar (jens.terhaar@unibe.ch)
