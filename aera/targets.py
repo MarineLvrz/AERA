@@ -261,7 +261,7 @@ def calculate_absolute_target_temperature(
         temperature_target_type (int): Switch for different types of
             temperature targets.
             - 1: Temperature target estimated by observed remaining
-                 warming from 2020 onwards
+                 warming from 2025 onwards
             - 2: Simulated warming anomaly with the reference period
                  model_start_year to 1900
         custom_anth_temperature_func (Callable, optional): See
@@ -273,20 +273,20 @@ def calculate_absolute_target_temperature(
     model_start_year = max(1850, model_start_year)
 
     if temperature_target_type == 1:
-        # Calculate anthropogenic warming in 2020
+        # Calculate anthropogenic warming in 2025
         if custom_anth_temperature_func is None:
-            temperature_anth_2020 = extrapolated_runmean_anth(
-                2020, model_start_year, s_temperature, winlen)[-1]
+            temperature_anth_2025 = extrapolated_runmean_anth(
+                2025, model_start_year, s_temperature, winlen)[-1]
         else:
-            temperature_anth_2020 = custom_anth_temperature_func(
-                2020, model_start_year, s_temperature,
+            temperature_anth_2025 = custom_anth_temperature_func(
+                2025, model_start_year, s_temperature,
             )[-1]
 
         # Absolute target temperature is based on observed
-        # anthropogenic warming in 2020
-        temperature_target_abs = (temperature_anth_2020 +
-            (temperature_target_rel - constants.OBS_ANTH_WARMING_2020))
-        print(f'Anthropogenic temperature 2020 [K]: {temperature_anth_2020}')
+        # anthropogenic warming in 2025
+        temperature_target_abs = (temperature_anth_2025 +
+            (temperature_target_rel - constants.OBS_ANTH_WARMING_2025))
+        print(f'Anthropogenic temperature 2025 [K]: {temperature_anth_2025}')
     elif temperature_target_type == 2:
         temperature_target_abs = np.nanmean(
             s_temperature.loc[model_start_year:1900].values) + temperature_target_rel
@@ -339,9 +339,9 @@ class TemperatureTarget:
             temperature targets.
             - 1: Temperature target estimated by adding remaining
                  warming until the target is reached based on
-                 observations in 2020 to simulated anthropogenic
-                 warming in 2020. Thus, all models have the same
-                 remaining warming after 2020 independent of their
+                 observations in 2025 to simulated anthropogenic
+                 warming in 2025. Thus, all models have the same
+                 remaining warming after 2025 independent of their
                  warming over the historical period.
             - 2: Temperature target estimated based on simulated
                  warming anomaly with the reference period
@@ -352,7 +352,7 @@ class TemperatureTarget:
             and the simulated temperature timeseries, and must return the
             anthropogenic temperature for the years from model_start_year
             until the given year (in the calculation of the anthropogenic
-            temperature of the year 2020, "2020" is given instead of
+            temperature of the year 2025, "2025" is given instead of
             year_x).
     """
     temperature_target_rel: float

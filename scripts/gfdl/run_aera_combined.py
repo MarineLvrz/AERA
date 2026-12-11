@@ -10,7 +10,7 @@ Replaces the four steps of the combined-target stocktake:
 
 Usage (see python run_aera_combined.py --help):
     $ python run_aera_combined.py --simulation-dir $(pwd) --year 2025 \\
-          --temperature-target 2.0 --temperature-target-type 2 \\
+          --temperature-target 2.0 --temperature-target-type 1 \\
           --omega-arag-target 2.898 \\
           --omega-arag-input omega_arag/OmegaA_mocsy_year_1861-2025_bias_corr_global.nc
 
@@ -78,7 +78,7 @@ NONCO2_EMISSION_FILE = Path(
     '/capstor/store/cscs/userlab/s1328/esm2m_simulation_files/aera_GCP2025_data'
     '/NONCO2_ANTHRO_HIS_RCP26_v2_CO2fe_EMISS_correct_cut.txt')
 
-TEMPERATURE_TARGET_TYPE_NAMES = {1: 'relative_obs_2020', 2: 'relative_model_1850_1900'}
+TEMPERATURE_TARGET_TYPE_NAMES = {1: 'relative_obs_2025', 2: 'relative_model_1850_1900'}
 
 # Aragonite saturation state input time series, and the subdirectory of
 # AERA_ACIDIFICATION it is read from
@@ -108,7 +108,7 @@ def parse_arguments():
     parser.add_argument(
         '--temperature-target-type', type=int,
         choices=sorted(TEMPERATURE_TARGET_TYPE_NAMES), required=True,
-        help='1: relative to the observed warming in 2020; '
+        help='1: relative to the observed warming in 2025; '
              '2: relative to the model mean 1850-1900.')
     parser.add_argument(
         '--omega-arag-target', type=float, required=True,
@@ -147,10 +147,11 @@ def collect_temperature_timeseries(simulation_dir, year_x):
         decode_times=CFDatetimeCoder(use_cftime=True), join='outer',
         compat='no_conflicts')
     da = ds[TEMPERATURE_VARIABLE]
-    # Inaccurate computation (every month has the same weight), kept to be
-    # consistent within all our simulations
-    da = da.groupby('time.year').mean('time')
-    da = da.where(da.year <= year_x, drop=True)
+    # Accurate computation
+    month_length = da.time.dt.days_in_month # ML 10.12.2026, we perform a monthly weighted yearly average (avoid giving too much weight to February value)
+    weights = month_length.groupby("time.year") / month_length.groupby("time.year").sum()
+    da = (da * weights).resample(time="YS").sum(dim="time", skipna=False)
+    da = da.where(da.time.dt.year <= year_x, drop=True) # ML 10.12.2026, adjusted syntax to fit with the correction of the computation of the yearly mean
     tref = da.values
     return np.nansum(tref*area, axis=(1, 2))/np.nansum(area)
 
